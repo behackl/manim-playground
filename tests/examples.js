@@ -51,7 +51,7 @@ await page.goto(url);
 await idle();
 await page.click(".scene-switch");
 const ids = await page.$$eval(".card[data-example]", (cards) =>
-  cards.map((c) => c.dataset.example).filter((id) => id !== "new"));
+  cards.map((c) => c.dataset.example).filter((id) => id !== "new" && id !== "file"));
 const examples = await page.$$eval(".card[data-example]", (cards) => cards.map((card) => ({
   id: card.dataset.example,
   interactive: card.dataset.interactive === "true",
