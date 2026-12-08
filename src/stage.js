@@ -23,6 +23,7 @@ export async function createStage(canvas, python, { onError }) {
     building: false,
     exporting: false,
     liveFrames: 0, // drawn in interactive mode, for measuring
+    stalled: false, // interactive mode waits too long for Python (an endless handler?)
     canSeek: false,
     info: "",
   });
@@ -163,17 +164,23 @@ export async function createStage(canvas, python, { onError }) {
     }
   }
 
-  function stopLive() {
-    if (live) python.stopLive().catch(() => {});
+  /** Leaves interactive mode. `tellPython: false` when the worker is gone anyway. */
+  function stopLive({ tellPython = true } = {}) {
+    if (live && tellPython) python.stopLive().catch(() => {});
     live = false;
     state.live = false;
+    state.stalled = false;
     updateSeek();
     wanted = state.position;
     shown = -1; // the live player belongs to a different stream
   }
 
+  // A step that takes this long is probably stuck: the page offers Stop.
+  const STALLED_MS = 1500;
+
   async function liveStep(now) {
     stepping = true;
+    const stall = setTimeout(() => { if (live) state.stalled = true; }, STALLED_MS);
     const dt = Math.min((now - liveLast) / 1000, 0.1);
     liveLast = now;
     const events = liveEvents;
@@ -196,6 +203,8 @@ export async function createStage(canvas, python, { onError }) {
     } catch (error) {
       if (live) { fail(error); stopLive(); }
     } finally {
+      clearTimeout(stall);
+      state.stalled = false;
       stepping = false;
     }
   }

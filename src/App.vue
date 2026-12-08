@@ -8,6 +8,7 @@ import { SIZE, createStage } from "./stage.js";
 import { encodeVideo, videoFormat } from "./video.js";
 import { colorScheme, setTheme, themeChoice } from "./theme.js";
 import Gallery from "./Gallery.vue";
+import Spinner from "./Spinner.vue";
 import Timeline from "./Timeline.vue";
 
 defineProps({ source: { type: String, default: "examples" } });
@@ -154,11 +155,35 @@ async function run({ interactive = false } = {}) {
     setStatus("ready", playback.value.info, `${scene} built.`);
   }
 }
-/** Stops a scene that is building: the Python worker goes, a fresh one loads. */
+/**
+ * Stops Python: a scene that is building, or interactive mode whose scene
+ * hangs. The worker goes, a fresh one loads; the last run stays playable.
+ */
+// Over the canvas while there is nothing to show yet: Python loading, a scene
+// building, a restart after Stop. Short builds don't flash it.
+const spinnerDelayed = ref(false);
+let spinnerTimer = 0;
+const spinnerWanted = computed(() => statusState.value === "loading" || restarting.value
+  || playback.value?.building || playback.value?.stalled);
+watch(spinnerWanted, (on) => {
+  clearTimeout(spinnerTimer);
+  if (on) spinnerTimer = setTimeout(() => { spinnerDelayed.value = true; }, 250);
+  else spinnerDelayed.value = false;
+}, { immediate: true });
+const spinner = computed(() => {
+  if (!spinnerWanted.value) return null;
+  if (statusState.value === "loading") return statusText.value;
+  if (!spinnerDelayed.value) return null;
+  if (restarting.value) return "Restarting Python…";
+  if (playback.value?.stalled) return "The scene is not answering…";
+  return "Building scene…";
+});
+const canStop = computed(() => playback.value?.building || playback.value?.stalled);
 async function stop() {
-  if (!playback.value?.building) return;
+  if (!canStop.value) return;
   restarting.value = true;
   const started = performance.now();
+  if (playback.value.live) stage.value.stopLive({ tellPython: false });
   python.stop();
   try {
     await python.ready;
@@ -276,7 +301,7 @@ onMounted(async () => {
     <section class="panel code" aria-labelledby="editor-heading">
       <div class="panel-head">
         <div class="panel-label"><h2 id="editor-heading">Code</h2></div>
-        <button v-if="playback?.building || restarting" id="stop" type="button" class="primary stop"
+        <button v-if="canStop || restarting" id="stop" type="button" class="primary stop"
                 :disabled="restarting" @click="stop">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="play-icon" x="7" y="7" width="10" height="10" rx="1" /></svg>
           {{ restarting ? "Restarting…" : "Stop" }}
@@ -319,6 +344,7 @@ onMounted(async () => {
         </div>
       </div>
       <div id="stage">
+        <Transition name="fade"><Spinner v-if="spinner" :label="spinner" /></Transition>
         <canvas id="canvas" ref="canvas" width="1280" height="720" aria-label="Rendered Manim scene"
                 :class="{ live: playback?.live }"></canvas>
       </div>
