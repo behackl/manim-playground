@@ -21,6 +21,7 @@ export async function createStage(canvas, python, { onError }) {
     loop: true,
     live: false,
     building: false,
+    exporting: false,
     canSeek: false,
     info: "",
   });
@@ -278,5 +279,41 @@ export async function createStage(canvas, python, { onError }) {
     }
   }
 
-  return { state, run, seek, stepFrame, togglePlay, startLive, stopLive };
+  /**
+   * Draws the last run from its first frame and hands every logical frame to
+   * `frame(source, index, count)` as a VideoFrame-compatible image of the
+   * canvas, taken right after drawing (a WebGPU canvas is only readable in the
+   * task that drew it). A frozen wait repeats the previous image: a packet can
+   * be decoded only once per stream. Holds the player until done; `frame` may
+   * return a promise.
+   */
+  async function eachFrame(frame) {
+    if (!spans.length || state.building || live) throw new Error("Nothing to export: run a scene first.");
+    setPlaying(false);
+    const count = Math.max(1, Math.ceil(state.timeline.duration * state.timeline.frame_rate - 1e-8));
+    state.exporting = true;
+    state.canSeek = false;
+    let image = null;
+    try {
+      await exclusive(async () => {
+        await resetPlayer();
+        for (let i = 0; i < count; i++) {
+          const index = packetAt(spans, i);
+          if (index !== shown || !image) {
+            await showFrame(index);
+            image?.close();
+            image = new VideoFrame(canvas, { timestamp: 0 });
+          }
+          await frame(image, i, count);
+        }
+      });
+    } finally {
+      image?.close();
+      state.exporting = false;
+      updateSeek();
+      wanted = state.position; // show the playhead's frame again
+    }
+  }
+
+  return { state, run, seek, stepFrame, togglePlay, startLive, stopLive, eachFrame };
 }

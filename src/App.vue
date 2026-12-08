@@ -4,7 +4,8 @@ import { EXAMPLES, STARTER, exampleById } from "./examples/index.js";
 import { useScenes } from "./scenes.js";
 import { createEditor } from "./editor.js";
 import { loadPython } from "./python.js";
-import { createStage } from "./stage.js";
+import { SIZE, createStage } from "./stage.js";
+import { encodeVideo, videoFormat } from "./video.js";
 import { colorScheme, setTheme, themeChoice } from "./theme.js";
 import Gallery from "./Gallery.vue";
 import Timeline from "./Timeline.vue";
@@ -39,16 +40,14 @@ const code = ref(scenes.current().code);
 const shownSource = ref(null);
 const sceneName = ref("");
 const gallery = ref(null);
-const menuOpen = ref(false);
+const openMenu = ref(null); // "scene" or "download"
 let editor = null;
 
 const scene = computed(() => scenes.store.list.find((s) => s.id === scenes.store.current));
 const example = computed(() => exampleById(scene.value?.example));
 const changedFromExample = computed(() => example.value && code.value !== example.value.source);
 const draftNote = computed(() => scenes.state.saved ? "Saved in this browser" : "Not saved: storage is full or off");
-const previewName = computed(() => shownSource.value === null ? "No render yet"
-  : shownSource.value === code.value ? (sceneName.value || "Current source")
-  : "Source changed · run to update");
+const stale = computed(() => shownSource.value !== null && shownSource.value !== code.value);
 const THEMES = { system: "System theme", light: "Light theme", dark: "Dark theme" };
 const NEXT_THEME = { system: "light", light: "dark", dark: "system" };
 const themeLabel = computed(() =>
@@ -63,7 +62,7 @@ function onEdit(text) {
 function show(opened, { interactive = false } = {}) {
   code.value = opened.code;
   editor.load(opened.code);
-  menuOpen.value = false;
+  openMenu.value = null;
   run({ interactive });
 }
 function newScene() {
@@ -84,31 +83,61 @@ function removeScene(id) {
   show(scenes.current() ?? scenes.add(STARTER));
 }
 function restoreExample() {
-  menuOpen.value = false;
+  openMenu.value = null;
   if (!confirm(`Replace this scene with the original “${example.value.title}”?`)) return;
   editor.load(example.value.source);
   onEdit(example.value.source);
   editor.focus();
 }
-function download() {
-  menuOpen.value = false;
-  const url = URL.createObjectURL(new Blob([code.value], { type: "text/x-python;charset=utf-8" }));
-  const name = scene.value.name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase() + ".py";
+function save(blob, name) {
+  const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function closeMenu(e) {
-  if (e.type === "keydown" ? e.key === "Escape" : !e.target.closest(".menu")) menuOpen.value = false;
+function downloadCode() {
+  openMenu.value = null;
+  const name = scene.value.name.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
+  save(new Blob([code.value], { type: "text/x-python;charset=utf-8" }), `${name}.py`);
 }
+function closeMenu(e) {
+  if (e.type === "keydown" ? e.key === "Escape" : !e.target.closest(".menu")) openMenu.value = null;
+}
+const toggleMenu = (name) => { openMenu.value = openMenu.value === name ? null : name; };
 
 // -- running ----------------------------------------------------------------------
 const stage = shallowRef(null);
 const ready = ref(false);
 const playback = computed(() => stage.value?.state);
-const busy = computed(() => !ready.value || playback.value?.building);
+const busy = computed(() => !ready.value || playback.value?.building || playback.value?.exporting);
+
+// -- video ------------------------------------------------------------------------
+// The last run, frame by frame, encoded in the browser (video.js).
+const video = ref(null); // the format the browser can write: { extension, ... }
+videoFormat(SIZE).then((format) => { video.value = format; }, () => {});
+const exportProgress = ref(0);
+const canExport = computed(() => !!video.value && !busy.value && !playback.value?.live && shownSource.value !== null);
+async function downloadVideo() {
+  openMenu.value = null;
+  if (!canExport.value) return;
+  const name = sceneName.value;
+  exportProgress.value = 0;
+  setStatus("building", "Encoding video…", "Encoding video.");
+  const started = performance.now();
+  try {
+    const { blob, extension } = await encodeVideo(stage.value.eachFrame, SIZE, (done, count) => {
+      exportProgress.value = done / count;
+    });
+    save(blob, `${name}.${extension}`);
+    const seconds = ((performance.now() - started) / 1000).toFixed(1);
+    const mb = (blob.size / 1024 / 1024).toFixed(1);
+    setStatus("ready", `${name}.${extension} · ${mb} MB · encoded in ${seconds} s`, `${name}.${extension} downloaded.`);
+  } catch (error) {
+    showError(String(error));
+  }
+}
 
 async function run({ interactive = false } = {}) {
   if (!stage.value || busy.value) return;
@@ -154,6 +183,7 @@ onMounted(async () => {
   }
   try {
     stage.value = await createStage(canvas.value, python, { onError: showError });
+    if (import.meta.env.DEV) window.__stage = stage.value;
   } catch (error) {
     setStatus("error", "Could not start the WebGPU renderer.", "Could not start the WebGPU renderer.");
     log.value = String(error);
@@ -190,14 +220,13 @@ onMounted(async () => {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           <span>New</span>
         </button>
-        <div class="menu">
+        <div v-if="example" class="menu">
           <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
-                  :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
+                  :aria-expanded="openMenu === 'scene'" @click="toggleMenu('scene')">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
           </button>
-          <div v-if="menuOpen" class="menu-items" role="menu">
-            <button type="button" role="menuitem" @click="download">Download .py</button>
-            <button v-if="example" type="button" role="menuitem" :disabled="!changedFromExample"
+          <div v-if="openMenu === 'scene'" class="menu-items" role="menu">
+            <button type="button" role="menuitem" :disabled="!changedFromExample"
                     @click="restoreExample">Restore the original example</button>
           </div>
         </div>
@@ -238,7 +267,27 @@ onMounted(async () => {
     <section class="panel scene" aria-labelledby="preview-heading">
       <div class="panel-head">
         <div class="panel-label"><h2 id="preview-heading">Preview</h2></div>
-        <span id="preview-name">{{ previewName }}</span>
+        <div class="head-tools">
+          <span v-if="stale" id="stale">Code changed · run to update</span>
+          <div class="menu">
+            <button id="download" type="button" aria-haspopup="menu" :aria-expanded="openMenu === 'download'"
+                    :disabled="!ready" @click="toggleMenu('download')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>
+              <span v-if="playback?.exporting">{{ Math.round(exportProgress * 100) }}%</span>
+              <span v-else>Download</span>
+            </button>
+            <div v-if="openMenu === 'download'" class="menu-items" role="menu">
+              <button type="button" role="menuitem" :disabled="!canExport" @click="downloadVideo">
+                <span>Video <span class="hint">.{{ video?.extension ?? "mp4" }}</span></span>
+                <span class="hint">{{ video ? `${SIZE.width}×${SIZE.height}, ${SIZE.frameRate} fps` : "not in this browser" }}</span>
+              </button>
+              <button type="button" role="menuitem" @click="downloadCode">
+                <span>Code <span class="hint">.py</span></span>
+                <span class="hint">the scene as in the editor</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
       <div id="stage">
         <canvas id="canvas" ref="canvas" width="1280" height="720" aria-label="Rendered Manim scene"
