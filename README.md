@@ -52,6 +52,11 @@ pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm de
 `test-results/examples`) and parts of example ids to run only those:
 `pnpm test:examples text equations`.
 
+`--browser firefox` or `--browser webkit` runs Playwright's builds of those
+browsers instead of Chrome (install them with
+`node node_modules/playwright-core/cli.js install firefox webkit`). Firefox
+opens a window: headless, its WebGPU is blocklisted.
+
 `pnpm thumbnails` runs the same and writes the gallery's thumbnails to
 `src/examples/thumbnails/`; commit them when an example changes.
 

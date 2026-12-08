@@ -7,9 +7,12 @@
 // --out    the screenshots; default test-results/examples
 // --thumbnails   also write the gallery's thumbnails to src/examples/thumbnails/
 // names    run only the examples whose id contains one of them
+// --browser firefox|webkit: Playwright's builds of those instead
+// (`node node_modules/playwright-core/cli.js install firefox`). Firefox runs in
+// a window: headless, its WebGPU is blocklisted.
 // Uses the installed Google Chrome (CHROME overrides the path).
 import { mkdirSync, writeFileSync } from "node:fs";
-import { chromium } from "playwright-core";
+import { chromium, firefox, webkit } from "playwright-core";
 
 import { parseArgs } from "node:util";
 
@@ -19,16 +22,21 @@ const { values, positionals: only } = parseArgs({
     url: { type: "string", default: "http://localhost:5173/manim/web/" },
     out: { type: "string", default: "test-results/examples" },
     thumbnails: { type: "boolean", default: false },
+    browser: { type: "string", default: "chrome" },
   },
 });
 const { url, out: outdir, thumbnails } = values;
 mkdirSync(outdir, { recursive: true });
 
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  args: ["--enable-unsafe-webgpu", "--enable-features=Vulkan"],
-  headless: true,
-});
+const browser = values.browser === "firefox"
+  ? await firefox.launch({ headless: false, firefoxUserPrefs: { "dom.webgpu.enabled": true, "gfx.webgpu.ignore-blocklist": true } })
+  : values.browser === "webkit"
+    ? await webkit.launch({ headless: true })
+    : await chromium.launch({
+      executablePath: process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      args: ["--enable-unsafe-webgpu", "--enable-features=Vulkan"],
+      headless: true,
+    });
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));

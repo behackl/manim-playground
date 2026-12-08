@@ -384,8 +384,8 @@ onMounted(async () => {
   document.addEventListener("keydown", closeMenu);
   document.addEventListener("keydown", onShortcut);
   if (!navigator.gpu) {
-    setStatus("error", "WebGPU is unavailable. Try a recent Chrome or Edge.",
-              "WebGPU is unavailable. Try a recent Chrome or Edge.");
+    setStatus("error", "WebGPU is unavailable in this browser. Try a recent Chrome, Edge, Safari or Firefox.",
+              "WebGPU is unavailable in this browser. Try a recent Chrome, Edge, Safari or Firefox.");
     return;
   }
   const started = performance.now();
