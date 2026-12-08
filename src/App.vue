@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { EXAMPLES, STARTER, exampleById } from "./examples/index.js";
 import { useScenes } from "./scenes.js";
 import { createEditor } from "./editor.js";
@@ -205,6 +205,25 @@ function toggleLive(on) {
 }
 
 watch(colorScheme, (scheme) => editor?.setDark(scheme === "dark"));
+
+// Python must not outlive the page: a worker left running (a scene in a loop,
+// a page replaced by the dev server, a tab kept in Safari's back-forward
+// cache) keeps a CPU busy and slows every page sharing its process.
+function shutDown() {
+  python?.close();
+  stage.value?.close();
+}
+// From the back-forward cache, the page comes back without its worker.
+function onPageShow(event) {
+  if (event.persisted) location.reload();
+}
+addEventListener("pagehide", shutDown);
+addEventListener("pageshow", onPageShow);
+onBeforeUnmount(() => {
+  removeEventListener("pagehide", shutDown);
+  removeEventListener("pageshow", onPageShow);
+  shutDown();
+});
 
 onMounted(async () => {
   editor = createEditor(editorEl.value, {

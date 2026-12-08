@@ -66,12 +66,20 @@ export function startPython(status) {
   python.startLive = () => call("startLive");
   python.step = (dt, events) => call("step", { dt, events });
   python.stopLive = () => call("stopLive");
-  python.stop = () => {
-    worker.terminate();
+  /** Ends the worker and fails what's pending; `start()` gives a fresh one. */
+  function end() {
+    worker?.terminate();
+    worker = null;
     // Rejecting the pending run also counts it out of `running`.
     for (const { reject } of pending.values()) reject(new Stopped("Stopped."));
+    pending.clear();
+  }
+  python.stop = () => {
+    end();
     start();
   };
+  /** For good: the page goes away. Without it, Safari can keep a busy worker alive. */
+  python.close = end;
 
   // Jedi in the worker; while a scene runs, the editor completes from manim's names.
   completion.jedi = async (code, line, column) =>

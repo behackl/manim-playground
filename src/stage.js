@@ -210,7 +210,9 @@ export async function createStage(canvas, python, { onError }) {
   }
 
   // -- the frame loop -----------------------------------------------------------
+  let closed = false;
   async function tick(now) {
+    if (closed) return;
     if (live) {
       if (!stepping) liveStep(now);
     } else if (!state.building && !liveStarting && spans.length && (state.playing || wanted !== null)) {
@@ -325,5 +327,12 @@ export async function createStage(canvas, python, { onError }) {
     }
   }
 
-  return { state, run, seek, stepFrame, togglePlay, startLive, stopLive, eachFrame };
+  /** Frees the player and stops the frame loop (the page goes away). */
+  function close() {
+    closed = true;
+    if (live) stopLive({ tellPython: false });
+    exclusive(() => { player?.free(); player = null; });
+  }
+
+  return { state, run, seek, stepFrame, togglePlay, startLive, stopLive, eachFrame, close };
 }
