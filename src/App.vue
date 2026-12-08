@@ -1,6 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { EXAMPLES, STARTER, exampleById } from "./examples/index.js";
+import {
+  chooseFile, fetchGist, fetchRepoFile, parseGhHash, parseGistHash, sourceLabel, sourcePath, sourceUrl,
+} from "./remote.js";
 import { useScenes } from "./scenes.js";
 import { createEditor } from "./editor.js";
 import { Stopped, startPython } from "./python.js";
@@ -11,7 +14,8 @@ import Gallery from "./Gallery.vue";
 import Spinner from "./Spinner.vue";
 import Timeline from "./Timeline.vue";
 
-defineProps({ source: { type: String, default: "examples" } });
+// "examples" (the main page), or where the page's hash points: "gist", "gh".
+const props = defineProps({ source: { type: String, default: "examples" } });
 
 const editorEl = ref(null);
 const canvas = ref(null);
@@ -37,6 +41,7 @@ function showError(message) {
 // new scene from the starter; New and the examples add scenes.
 const scenes = useScenes(EXAMPLES);
 if (!scenes.current()) scenes.add(STARTER);
+const importing = props.source !== "examples";
 const code = ref(scenes.current().code);
 const shownSource = ref(null);
 const sceneName = ref("");
@@ -61,10 +66,17 @@ function onEdit(text) {
   scenes.update(text);
 }
 function show(opened, { interactive = false } = {}) {
+  // Leaving a link's page state (an error, the file list) for another scene;
+  // the address then no longer names what is open.
+  if (remote.value && remote.value.state !== "ready") {
+    remote.value = null;
+    history.replaceState(null, "", import.meta.env.BASE_URL);
+  }
   code.value = opened.code;
   editor.load(opened.code);
   openMenu.value = null;
-  run({ interactive });
+  // Code from a link waits for the user's Run (see remote).
+  if (opened.trusted !== false) run({ interactive });
 }
 function newScene() {
   show(scenes.add(STARTER));
@@ -108,6 +120,72 @@ function closeMenu(e) {
 }
 const toggleMenu = (name) => { openMenu.value = openMenu.value === name ? null : name; };
 
+// -- code from GitHub (gist/ and gh/ pages) ----------------------------------------
+// The page fetches the code and adds it as a scene that is not run until the
+// user presses Run: code in the playground can reach the page (`import js`),
+// so a link must not run code nobody has read.
+const remote = ref(null); // { state: "loading" | "choose" | "ready" | "error", ... }
+const untrusted = computed(() => scene.value?.trusted === false && (!remote.value || remote.value.state === "ready"));
+const origin = computed(() => scene.value?.origin ?? null);
+const originLabel = computed(() => origin.value && sourceLabel(origin.value));
+const originUrl = computed(() => origin.value && sourceUrl(origin.value));
+const home = import.meta.env.BASE_URL;
+
+async function loadRemote() {
+  const parsed = props.source === "gist" ? parseGistHash(location.hash) : parseGhHash(location.hash);
+  if (parsed.error) {
+    remote.value = { state: "error", message: parsed.error };
+    return;
+  }
+  remote.value = { state: "loading", label: sourceLabel(parsed) };
+  try {
+    if (parsed.kind === "gh") {
+      if (!/\.py$/i.test(parsed.path)) throw new Error(`${parsed.path} is not a Python file.`);
+      const text = await fetchRepoFile(parsed);
+      openRemote(text, parsed);
+      return;
+    }
+    const gist = await fetchGist(parsed.id);
+    if (!gist.files.length) throw new Error("This gist has no Python (.py) files.");
+    // A file named only by a pasted gist URL's #file-… anchor (openSource).
+    const hint = sessionStorage.getItem(HINT_KEY);
+    sessionStorage.removeItem(HINT_KEY);
+    const file = chooseFile(gist.files, parsed.file, hint);
+    if (parsed.file && !file) throw new Error(`This gist has no file ${parsed.file}.`);
+    if (file) openRemote(file.content, { ...parsed, file: file.name }, gist.owner);
+    else remote.value = { state: "choose", gist, parsed };
+  } catch (error) {
+    remote.value = { state: "error", message: error.message };
+  }
+}
+function openRemote(text, source, owner = null) {
+  // The same link again: open the scene it made, unless that was edited away.
+  const known = scenes.store.list.find((s) =>
+    JSON.stringify(s.origin) === JSON.stringify(source) && s.code === text);
+  const opened = known ? scenes.open(known.id) : scenes.add(text, null, source);
+  remote.value = { state: "ready", owner };
+  // Keep the address in step with what is open (a gist file picked from a list).
+  history.replaceState(null, "", home + sourcePath(source));
+  show(opened);
+}
+// Another scene on a gist/gh page: the address no longer names what is open.
+watch(() => scenes.store.current, () => {
+  const source = scene.value?.origin;
+  const here = location.pathname.slice(home.length) + location.hash;
+  if (importing && remote.value?.state === "ready" && (!source || sourcePath(source) !== here)) {
+    history.replaceState(null, "", home);
+  }
+});
+function chooseGistFile(file) {
+  const { parsed, gist } = remote.value;
+  openRemote(file.content, { ...parsed, file: file.name }, gist.owner);
+}
+const HINT_KEY = "manim.playground.gist-file-hint";
+function openSource(source) {
+  if (source.fileHint) sessionStorage.setItem(HINT_KEY, source.fileHint);
+  location.href = home + sourcePath(source);
+}
+
 // -- running ----------------------------------------------------------------------
 const stage = shallowRef(null);
 const ready = ref(false);
@@ -144,15 +222,16 @@ async function downloadVideo() {
 
 async function run({ interactive = false } = {}) {
   if (!stage.value || busy.value) return;
+  if (scene.value?.trusted === false) scenes.trust(scene.value.id);
   log.value = "";
   setStatus("building", "Building scene…", "Building scene.");
   const source = code.value;
-  const scene = await stage.value.run(source, { interactive });
+  const built = await stage.value.run(source, { interactive });
   if (restarting.value) return;
-  if (scene) {
+  if (built) {
     shownSource.value = source;
-    sceneName.value = scene;
-    setStatus("ready", playback.value.info, `${scene} built.`);
+    sceneName.value = built;
+    setStatus("ready", playback.value.info, `${built} built.`);
   }
 }
 /**
@@ -259,8 +338,11 @@ onMounted(async () => {
   }
   ready.value = true;
   setStatus("ready", `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · press Run`);
-  run();
+  if (scene.value?.trusted !== false) run();
 });
+// The code to show doesn't wait for Python.
+if (importing) loadRemote();
+addEventListener("hashchange", () => { if (importing) location.reload(); });
 </script>
 
 <template>
@@ -331,7 +413,40 @@ onMounted(async () => {
           Run
         </button>
       </div>
-      <div id="editor" ref="editorEl"></div>
+      <div v-if="remote && remote.state !== 'ready'" class="remote" :data-state="remote.state">
+        <template v-if="remote.state === 'loading'">
+          <Spinner :label="`Loading ${remote.label}…`" />
+        </template>
+        <template v-else-if="remote.state === 'error'">
+          <h3>Could not open this link</h3>
+          <p>{{ remote.message }}</p>
+          <p><a :href="home">Go to the playground</a></p>
+        </template>
+        <template v-else-if="remote.state === 'choose'">
+          <h3>Which scene?</h3>
+          <p class="hint">
+            {{ remote.gist.description || "This gist" }} has {{ remote.gist.files.length }} Python files<template
+              v-if="remote.gist.owner"> (by @{{ remote.gist.owner }})</template>.
+          </p>
+          <ul class="file-list">
+            <li v-for="file in remote.gist.files" :key="file.name">
+              <button type="button" @click="chooseGistFile(file)">
+                <strong>{{ file.name }}</strong>
+                <span class="hint">{{ file.content.split("\n").length }} lines</span>
+              </button>
+            </li>
+          </ul>
+        </template>
+      </div>
+      <div v-if="untrusted" class="trust" role="note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4m0 3h.01" /></svg>
+        <span>
+          From <a :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><template
+            v-if="remote?.owner"> by @{{ remote.owner }}</template>.
+          Read the code, then press Run: it runs with access to this page.
+        </span>
+      </div>
+      <div id="editor" ref="editorEl" v-show="!remote || remote.state === 'ready'"></div>
       <div class="editor-foot">
         <span id="draft-note" aria-live="polite">{{ draftNote }}</span>
         <span class="shortcut"><kbd>{{ runKey }}</kbd> run</span>
@@ -403,5 +518,6 @@ onMounted(async () => {
     </section>
   </main>
   <Gallery ref="gallery" :examples="EXAMPLES" :scenes="scenes.store.list" :current="scenes.store.current"
-           @new="newScene" @example="openExample" @open="openScene" @remove="removeScene" />
+           @new="newScene" @example="openExample" @open="openScene" @remove="removeScene"
+           @source="openSource" />
 </template>

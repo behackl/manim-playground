@@ -1,0 +1,192 @@
+// Scenes from GitHub: gists and files in repositories. Both pages take their
+// address in the hash, which never reaches our server:
+//
+//   gist/#{id}[/{file}]               a gist (api.github.com: 60 requests an hour per IP)
+//   gh/#{owner}/{repo}/{ref}/{path}   a file (raw.githubusercontent.com: no API limit)
+//
+// Pasted GitHub URLs work too (parseGithubUrl), so the gallery's "Open from
+// GitHub" can take what people copy from the address bar.
+
+const GIST_ID = /^[0-9a-f]{5,64}$/i;
+const NAME = /^[\w.-]+$/;
+
+/** `{ kind: "gist", id, file }` from a gist page's hash, or an error. */
+export function parseGistHash(hash) {
+  const [id, ...rest] = decodeURIComponent(hash.replace(/^#\/?/, "")).split("/");
+  if (!id) return { error: "No gist given. The address should end in #{gist id}." };
+  if (!GIST_ID.test(id)) return { error: `“${id}” is not a gist id.` };
+  return { kind: "gist", id, file: rest.join("/") || null };
+}
+
+/** `{ kind: "gh", owner, repo, ref, path }` from a gh page's hash, or an error. */
+export function parseGhHash(hash) {
+  const [owner, repo, ref, ...path] = decodeURIComponent(hash.replace(/^#\/?/, "")).split("/");
+  if (!owner || !repo || !ref || !path.length || !path.at(-1)) {
+    return { error: "The address should end in #{owner}/{repo}/{branch or tag}/{path to a .py file}." };
+  }
+  if (!NAME.test(owner) || !NAME.test(repo)) return { error: `“${owner}/${repo}” is not a repository.` };
+  return { kind: "gh", owner, repo, ref, path: path.join("/") };
+}
+
+/**
+ * A GitHub URL as people copy it, as a source; null if it isn't one.
+ * Gists: gist.github.com/{owner}/{id}, its raw URLs, or a bare id. Files:
+ * github.com/{owner}/{repo}/blob/{ref}/{path} and raw.githubusercontent.com.
+ * A ref with slashes (a branch like feature/x) can't be told from the path in
+ * a blob URL; the first segment is taken as the ref.
+ */
+export function parseGithubUrl(text) {
+  const input = text.trim();
+  if (GIST_ID.test(input) && input.length >= 20) return { kind: "gist", id: input, file: null };
+  let url;
+  try {
+    url = new URL(/^https?:\/\//.test(input) ? input : `https://${input}`);
+  } catch {
+    return null;
+  }
+  const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  const fileFromHash = () => {
+    // gist.github.com/... #file-circles-py names the file in the gist's page.
+    const match = url.hash.match(/^#file-(.+)$/);
+    return match ? match[1] : null;
+  };
+  switch (url.hostname) {
+    case "gist.github.com": {
+      const id = parts.find((part) => GIST_ID.test(part) && part.length >= 20);
+      if (!id) return null;
+      return { kind: "gist", id, file: null, fileHint: fileFromHash() };
+    }
+    case "gist.githubusercontent.com": {
+      // /{owner}/{id}/raw[/{revision}]/{file}
+      const [, id, raw, ...rest] = parts;
+      if (!id || !GIST_ID.test(id) || raw !== "raw") return null;
+      return { kind: "gist", id, file: rest.at(-1) ?? null };
+    }
+    case "github.com":
+    case "www.github.com": {
+      const [owner, repo, blob, ref, ...path] = parts;
+      if (!owner || !repo || !["blob", "raw"].includes(blob) || !ref || !path.length) return null;
+      return { kind: "gh", owner, repo, ref, path: path.join("/") };
+    }
+    case "raw.githubusercontent.com": {
+      let [owner, repo, ...rest] = parts;
+      if (rest[0] === "refs" && ["heads", "tags"].includes(rest[1])) rest = rest.slice(2);
+      const [ref, ...path] = rest;
+      if (!owner || !repo || !ref || !path.length) return null;
+      return { kind: "gh", owner, repo, ref, path: path.join("/") };
+    }
+    default:
+      return null;
+  }
+}
+
+/** The playground's address for a source (relative to the site's base). */
+export function sourcePath(source) {
+  const encode = (s) => s.split("/").map(encodeURIComponent).join("/");
+  if (source.kind === "gist") return `gist/#${source.id}${source.file ? `/${encode(source.file)}` : ""}`;
+  return `gh/#${encode(`${source.owner}/${source.repo}/${source.ref}/${source.path}`)}`;
+}
+
+/** Where the source lives on GitHub, for a link back. */
+export function sourceUrl(source) {
+  if (source.kind === "gist") {
+    const anchor = source.file ? `#file-${source.file.toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : "";
+    return `https://gist.github.com/${source.id}${anchor}`;
+  }
+  return `https://github.com/${source.owner}/${source.repo}/blob/${source.ref}/${source.path}`;
+}
+
+/** A short name for the source: "owner/repo: path" or "gist {id…}: file". */
+export function sourceLabel(source) {
+  if (source.kind === "gist") return `gist ${source.id.slice(0, 7)}${source.file ? `: ${source.file}` : ""}`;
+  return `${source.owner}/${source.repo}: ${source.path}`;
+}
+
+export class FetchError extends Error {
+  name = "FetchError";
+}
+
+// Big enough for any scene; keeps a mistaken link to a dataset from filling the editor.
+const MAX_BYTES = 1_000_000;
+
+/**
+ * A gist's Python files: `{ owner, description, files: [{ name, content }], url }`.
+ * Errors are FetchErrors with a message for people.
+ */
+export async function fetchGist(id, fetcher = fetch) {
+  let response;
+  try {
+    response = await fetcher(`https://api.github.com/gists/${id}`, {
+      headers: { Accept: "application/vnd.github+json" },
+    });
+  } catch {
+    throw new FetchError("GitHub could not be reached. Are you offline?");
+  }
+  if (response.status === 404) {
+    throw new FetchError(`There is no gist ${id}, or it was deleted.`);
+  }
+  if (response.status === 403 || response.status === 429) {
+    const reset = Number(response.headers.get("x-ratelimit-reset"));
+    const remaining = response.headers.get("x-ratelimit-remaining");
+    if (remaining === "0" && reset) {
+      const minutes = Math.max(1, Math.ceil((reset * 1000 - Date.now()) / 60000));
+      throw new FetchError(
+        `GitHub allows 60 gist requests an hour from your network, and they are used up. ` +
+        `Try again in ${minutes} min, or open the gist on GitHub and copy the code.`);
+    }
+    throw new FetchError("GitHub refused the request (HTTP 403).");
+  }
+  if (!response.ok) throw new FetchError(`GitHub answered with HTTP ${response.status}.`);
+  const gist = await response.json();
+  const files = [];
+  for (const file of Object.values(gist.files ?? {})) {
+    if (!/\.py$/i.test(file.filename)) continue;
+    let content = file.content;
+    if (file.truncated || content == null) {
+      // The API cuts files over about a megabyte; the raw URL has all of it.
+      if (file.size > MAX_BYTES) throw new FetchError(`${file.filename} is too large (${file.size} bytes).`);
+      content = await fetchText(file.raw_url, fetcher);
+    }
+    files.push({ name: file.filename, content });
+  }
+  return {
+    owner: gist.owner?.login ?? null,
+    description: gist.description || "",
+    files,
+    url: gist.html_url,
+  };
+}
+
+/** A file in a repository, as text. */
+export async function fetchRepoFile({ owner, repo, ref, path }, fetcher = fetch) {
+  const encode = (s) => s.split("/").map(encodeURIComponent).join("/");
+  const url = `https://raw.githubusercontent.com/${encode(`${owner}/${repo}/${ref}/${path}`)}`;
+  return fetchText(url, fetcher, () =>
+    `${owner}/${repo} has no file ${path} at ${ref}, or the repository is private.`);
+}
+
+async function fetchText(url, fetcher, notFound = () => "The file was not found.") {
+  let response;
+  try {
+    response = await fetcher(url);
+  } catch {
+    throw new FetchError("GitHub could not be reached. Are you offline?");
+  }
+  if (response.status === 404) throw new FetchError(notFound());
+  if (!response.ok) throw new FetchError(`GitHub answered with HTTP ${response.status}.`);
+  const size = Number(response.headers.get("content-length"));
+  if (size > MAX_BYTES) throw new FetchError(`The file is too large (${size} bytes).`);
+  const text = await response.text();
+  if (text.length > MAX_BYTES) throw new FetchError(`The file is too large (${text.length} characters).`);
+  return text;
+}
+
+/** The file to open in a gist: the one asked for, else the only one, else null (ask). */
+export function chooseFile(files, wanted, hint) {
+  if (wanted) return files.find((f) => f.name === wanted) ?? null;
+  if (hint) {
+    const byHint = files.find((f) => f.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") === hint);
+    if (byHint) return byHint;
+  }
+  return files.length === 1 ? files[0] : null;
+}

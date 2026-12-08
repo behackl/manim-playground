@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from "vue";
+import { parseGithubUrl, sourceLabel } from "./remote.js";
 
 // The scene picker: the user's scenes, a new scene, and the examples.
 defineProps({
@@ -7,7 +8,25 @@ defineProps({
   scenes: { type: Array, required: true },
   current: { type: String, default: null },
 });
-const emit = defineEmits(["new", "example", "open", "remove"]);
+const emit = defineEmits(["new", "example", "open", "remove", "source"]);
+
+// "Open from GitHub": a pasted gist or file URL goes to its page.
+const link = ref("");
+const linkError = ref("");
+function openLink() {
+  const source = parseGithubUrl(link.value);
+  if (!source) {
+    linkError.value = "Paste a gist (gist.github.com/…) or a file on GitHub (github.com/…/blob/…/scene.py).";
+    return;
+  }
+  if (source.kind === "gh" && !/\.py$/i.test(source.path)) {
+    linkError.value = "That is not a Python (.py) file.";
+    return;
+  }
+  linkError.value = "";
+  dialog.value.close();
+  emit("source", source);
+}
 
 const dialog = ref(null);
 defineExpose({
@@ -50,7 +69,8 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
               <strong>{{ scene.name }}</strong>
               <span class="hint">
                 {{ ago(scene.edited) }}<template v-if="exampleTitle(scene.example, examples)">
-                  · from {{ exampleTitle(scene.example, examples) }}</template>
+                  · from {{ exampleTitle(scene.example, examples) }}</template><template v-else-if="scene.origin">
+                  · from {{ sourceLabel(scene.origin) }}</template>
               </span>
             </button>
             <button type="button" class="icon" :aria-label="`Delete ${scene.name}`" title="Delete"
@@ -59,6 +79,17 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
             </button>
           </li>
         </ul>
+      </section>
+
+      <section aria-labelledby="link-heading">
+        <h3 id="link-heading">Open from GitHub</h3>
+        <form class="link-form" @submit.prevent="openLink">
+          <input v-model="link" type="url" inputmode="url" spellcheck="false" autocomplete="off"
+                 placeholder="https://gist.github.com/… or https://github.com/…/blob/main/scene.py"
+                 aria-label="Gist or GitHub file URL" @input="linkError = ''">
+          <button type="submit" :disabled="!link.trim()">Open</button>
+        </form>
+        <p v-if="linkError" class="link-error" role="alert">{{ linkError }}</p>
       </section>
 
       <section aria-labelledby="examples-heading">

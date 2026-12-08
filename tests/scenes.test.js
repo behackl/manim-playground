@@ -56,3 +56,14 @@ test("broken storage starts empty", () => {
   storage.set("manim.playground.scenes.v1", "{not json");
   assert.deepEqual(useScenes(EXAMPLES).store.list, []);
 });
+
+test("scenes from links wait to be trusted", () => {
+  const scenes = useScenes(EXAMPLES);
+  const own = scenes.add("class Own(Scene): pass");
+  const shared = scenes.add("class Shared(Scene): pass", null, { kind: "gist", id: "abc", file: "a.py" });
+  assert.equal(own.trusted, true);
+  assert.equal(shared.trusted, false);
+  scenes.trust(shared.id);
+  assert.equal(useScenes(EXAMPLES).current().trusted, true);
+  assert.deepEqual(useScenes(EXAMPLES).current().origin, { kind: "gist", id: "abc", file: "a.py" });
+});

@@ -44,7 +44,7 @@ pnpm build    # dist/, for /manim/web/
 ## Tests
 
 ```sh
-pnpm test              # unit tests (timeline, scenes)
+pnpm test              # unit tests (timeline, scenes, GitHub links)
 pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm dev
 ```
 
@@ -55,4 +55,18 @@ pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm de
 `pnpm thumbnails` runs the same and writes the gallery's thumbnails to
 `src/examples/thumbnails/`; commit them when an example changes.
 
-Pages: `/` (examples), `/gist/#{id}[/{file}]`, `/gh/#{owner}/{repo}/{ref}/{path}`.
+## Pages
+
+| Address | Opens |
+|---|---|
+| `/manim/web/` | your scenes and the examples |
+| `/manim/web/gist/#{id}[/{file}]` | a GitHub gist; with several `.py` files, a list to pick from |
+| `/manim/web/gh/#{owner}/{repo}/{ref}/{path}` | a `.py` file in a public repository |
+
+The gallery's "Open from GitHub" takes the URLs people copy (gist pages, `github.com/…/blob/…`,
+raw URLs) and goes to these pages.
+
+Code from a link is shown but not run until you press Run: code in the
+playground can reach the page (`import js`). Gists come from GitHub's API,
+which allows 60 requests an hour per IP without a token; repository files come
+from `raw.githubusercontent.com`, which has no such limit.

@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  FetchError, chooseFile, fetchGist, fetchRepoFile, parseGhHash, parseGistHash, parseGithubUrl,
+  sourceLabel, sourcePath, sourceUrl,
+} from "../src/remote.js";
+
+const ID = "8f4f20876e1ebcebedff92420d394873";
+
+test("gist hashes", () => {
+  assert.deepEqual(parseGistHash(`#${ID}`), { kind: "gist", id: ID, file: null });
+  assert.deepEqual(parseGistHash(`#${ID}/circles.py`), { kind: "gist", id: ID, file: "circles.py" });
+  assert.deepEqual(parseGistHash(`#/${ID}`), { kind: "gist", id: ID, file: null });
+  assert.match(parseGistHash("").error, /No gist/);
+  assert.match(parseGistHash("#not-a-gist").error, /not a gist id/);
+});
+
+test("repository hashes", () => {
+  assert.deepEqual(parseGhHash("#ManimCommunity/manim/main/example_scenes/basic.py"), {
+    kind: "gh", owner: "ManimCommunity", repo: "manim", ref: "main", path: "example_scenes/basic.py",
+  });
+  assert.equal(parseGhHash("#a/b/v1.0/x%20y.py").path, "x y.py");
+  assert.match(parseGhHash("#a/b/main").error, /should end in/);
+  assert.match(parseGhHash("#a/b/main/").error, /should end in/);
+  assert.match(parseGhHash("#a b/c/main/x.py").error, /not a repository/);
+});
+
+test("pasted GitHub URLs", () => {
+  const gist = { kind: "gist", id: ID, file: null };
+  assert.deepEqual(parseGithubUrl(ID), gist);
+  assert.deepEqual(parseGithubUrl(`https://gist.github.com/behackl/${ID}`), { ...gist, fileHint: null });
+  assert.deepEqual(parseGithubUrl(`gist.github.com/${ID}#file-circles-py`), { ...gist, fileHint: "circles-py" });
+  assert.deepEqual(parseGithubUrl(`https://gist.githubusercontent.com/behackl/${ID}/raw/abc123/squares.py`),
+                   { ...gist, file: "squares.py" });
+  const file = { kind: "gh", owner: "ManimCommunity", repo: "manim", ref: "main", path: "example_scenes/basic.py" };
+  assert.deepEqual(parseGithubUrl("https://github.com/ManimCommunity/manim/blob/main/example_scenes/basic.py"), file);
+  assert.deepEqual(parseGithubUrl("github.com/ManimCommunity/manim/blob/main/example_scenes/basic.py"), file);
+  assert.deepEqual(
+    parseGithubUrl("https://raw.githubusercontent.com/ManimCommunity/manim/refs/heads/main/example_scenes/basic.py"), file);
+  assert.equal(parseGithubUrl("https://github.com/ManimCommunity/manim"), null);
+  assert.equal(parseGithubUrl("https://example.com/x.py"), null);
+  assert.equal(parseGithubUrl("hello"), null);
+});
+
+test("addresses round-trip", () => {
+  const gist = { kind: "gist", id: ID, file: "circles.py" };
+  assert.equal(sourcePath(gist), `gist/#${ID}/circles.py`);
+  assert.deepEqual(parseGistHash(sourcePath(gist).slice(5)), gist);
+  const file = { kind: "gh", owner: "a", repo: "b", ref: "v1", path: "dir/my scene.py" };
+  assert.equal(sourcePath(file), "gh/#a/b/v1/dir/my%20scene.py");
+  assert.deepEqual(parseGhHash(sourcePath(file).slice(3)), file);
+  assert.equal(sourceUrl(gist), `https://gist.github.com/${ID}#file-circles-py`);
+  assert.equal(sourceUrl(file), "https://github.com/a/b/blob/v1/dir/my scene.py");
+  assert.equal(sourceLabel(gist), "gist 8f4f208: circles.py");
+});
+
+const respond = (status, body, headers = {}) => ({
+  status, ok: status >= 200 && status < 300,
+  headers: { get: (name) => headers[name.toLowerCase()] ?? null },
+  json: async () => body, text: async () => body,
+});
+
+test("a gist's Python files; truncated ones from the raw URL", async () => {
+  const gist = {
+    owner: { login: "behackl" }, description: "two scenes", html_url: "https://gist.github.com/x",
+    files: {
+      "README.md": { filename: "README.md", content: "# hi" },
+      "a.py": { filename: "a.py", content: "class A(Scene): pass" },
+      "b.py": { filename: "b.py", content: "partial", truncated: true, size: 5000, raw_url: "https://raw/b.py" },
+    },
+  };
+  const fetcher = async (url) => url.startsWith("https://api.github.com/") ? respond(200, gist)
+    : respond(200, "class B(Scene): pass", { "content-length": "20" });
+  const result = await fetchGist(ID, fetcher);
+  assert.deepEqual(result.files.map((f) => [f.name, f.content]),
+                   [["a.py", "class A(Scene): pass"], ["b.py", "class B(Scene): pass"]]);
+  assert.equal(result.owner, "behackl");
+});
+
+test("gist errors are for people", async () => {
+  await assert.rejects(fetchGist(ID, async () => respond(404, {})), (e) => e instanceof FetchError && /no gist/.test(e.message));
+  const reset = String(Math.floor(Date.now() / 1000) + 600);
+  await assert.rejects(
+    fetchGist(ID, async () => respond(403, {}, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset })),
+    /60 gist requests an hour.*10 min/);
+  await assert.rejects(fetchGist(ID, async () => { throw new TypeError("Failed to fetch"); }), /offline/);
+});
+
+test("repository files", async () => {
+  const urls = [];
+  const fetcher = async (url) => { urls.push(url); return respond(200, "from manim import *"); };
+  assert.equal(await fetchRepoFile({ owner: "a", repo: "b", ref: "main", path: "x y.py" }, fetcher), "from manim import *");
+  assert.equal(urls[0], "https://raw.githubusercontent.com/a/b/main/x%20y.py");
+  await assert.rejects(fetchRepoFile({ owner: "a", repo: "b", ref: "main", path: "x.py" }, async () => respond(404, "")),
+                       /has no file x.py at main/);
+  await assert.rejects(
+    fetchRepoFile({ owner: "a", repo: "b", ref: "main", path: "x.py" },
+                  async () => respond(200, "", { "content-length": "5000000" })),
+    /too large/);
+});
+
+test("which gist file to open", () => {
+  const files = [{ name: "squares.py" }, { name: "circles.py" }];
+  assert.equal(chooseFile(files, "circles.py").name, "circles.py");
+  assert.equal(chooseFile(files, "nope.py"), null);
+  assert.equal(chooseFile(files, null), null);
+  assert.equal(chooseFile(files, null, "circles-py").name, "circles.py");
+  assert.equal(chooseFile([files[0]], null).name, "squares.py");
+});

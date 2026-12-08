@@ -1,7 +1,9 @@
 import { reactive } from "vue";
 
 // The user's scenes, in localStorage: the code, a name (the last Scene class
-// in it), the example it came from, and when it was last edited. Scenes that
+// in it), the example or link it came from (`origin`, remote.js), and when it
+// was last edited. Scenes from links are `trusted` once the user runs them;
+// until then they are not run on their own. Scenes that
 // were never edited (`pristine`) go when another scene is opened or added:
 // they are one click away in the gallery anyway. Storage is
 // optional: missing, invalid or full storage never blocks the editor.
@@ -72,9 +74,10 @@ export function useScenes(examples) {
   }
 
   /** Adds a scene and makes it current. */
-  function add(code, example = null) {
+  function add(code, example = null, origin = null) {
     dropPristine();
-    const scene = { id: newId(), code, name: sceneName(code), example, edited: Date.now(), pristine: true };
+    const scene = { id: newId(), code, name: sceneName(code), example, edited: Date.now(), pristine: true,
+                    origin, trusted: !origin };
     store.list.unshift(scene);
     store.current = scene.id;
     save();
@@ -98,6 +101,14 @@ export function useScenes(examples) {
     save();
   }
 
+  /** The user ran it: from now on it runs like their own. */
+  function trust(id) {
+    const scene = store.list.find((s) => s.id === id);
+    if (!scene || scene.trusted) return;
+    scene.trusted = true;
+    save();
+  }
+
   function remove(id) {
     const index = store.list.findIndex((s) => s.id === id);
     if (index >= 0) store.list.splice(index, 1);
@@ -105,5 +116,5 @@ export function useScenes(examples) {
     save();
   }
 
-  return { store, state, current, add, open, update, remove };
+  return { store, state, current, add, open, update, remove, trust };
 }
