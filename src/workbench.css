@@ -26,10 +26,6 @@ button svg,.brand svg { width:17px; height:17px; fill:none; stroke:currentColor;
 .brand-mark svg { width:35px; height:30px; stroke:none; }
 .brand h1,.panel-head h2 { margin:0; letter-spacing:-.02em; }
 .brand h1 { font-size:17px; font-weight:700; }
-.stack { display:flex; align-items:center; gap:8px; }
-.stack span,.filetype,.chip { border:1px solid var(--line); border-radius:100px; padding:3px 8px; font:10px/1.45 ui-monospace,monospace; color:var(--dim); white-space:nowrap; }
-.stack span:first-child { color:#315744; background:#e9f1e7; border-color:#cddfce; }
-.stack span:last-child { color:var(--accent); background:#efedf4; border-color:#dad5e2; }
 main { flex:1; display:grid; grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr); gap:16px; padding:16px 24px 24px; min-height:0; }
 .panel { display:flex; flex-direction:column; min-width:0; min-height:0; border:1px solid var(--line); border-radius:12px; background:var(--panel); overflow:hidden; }
 .panel-head,.editor-foot,.bar,.timeline-head,.status-line { display:flex; align-items:center; gap:9px; }
@@ -114,7 +110,6 @@ canvas.live { outline:2px solid var(--mint); outline-offset:2px; cursor:crosshai
   #scrub { height:25px; }
   #log { max-height:33vh; }
   .shortcut { display:none; }
-  .stack span:last-child { display:none; }
 }
 @media (max-width:380px) {
   .transport { gap:4px; }
@@ -127,7 +122,6 @@ canvas.live { outline:2px solid var(--mint); outline-offset:2px; cursor:crosshai
 #theme { min-height:30px; border-radius:7px; padding:3px 6px; font-size:12px; }
 @media (max-width:420px) {
   .top-tools { gap:6px; }
-  .top-tools .stack { display:none; }
   #theme { min-height:36px; }
 }
 
@@ -144,8 +138,6 @@ canvas.live { outline:2px solid var(--mint); outline-offset:2px; cursor:crosshai
   & button:hover:not(:disabled), & select:hover:not(:disabled), & .toggle:hover:not(:has(:disabled)) { background:#483a33; border-color:#998477; }
   & .primary { background:var(--accent); color:#172a21; border-color:var(--accent); }
   & .primary:hover:not(:disabled) { background:var(--accent-strong); }
-  & .stack span:first-child { color:#b8dcc8; background:#34473e; border-color:#577361; }
-  & .stack span:last-child { color:#d5d9f4; background:#454866; border-color:#646788; }
   & #editor .cm-gutters { color:#b9a79c; }
   & #editor .cm-activeLine, & #editor .cm-activeLineGutter { background:#3c312b; }
   & kbd { background:#3a312d; }

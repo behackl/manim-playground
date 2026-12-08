@@ -101,7 +101,7 @@ function download() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function closeMenu(e) {
-  if (!e.target.closest(".menu")) menuOpen.value = false;
+  if (e.type === "keydown" ? e.key === "Escape" : !e.target.closest(".menu")) menuOpen.value = false;
 }
 
 // -- running ----------------------------------------------------------------------
@@ -137,6 +137,7 @@ onMounted(async () => {
     doc: code.value, dark: colorScheme.value === "dark", onChange: onEdit, onRun: () => run(),
   });
   document.addEventListener("click", closeMenu);
+  document.addEventListener("keydown", closeMenu);
   if (!navigator.gpu) {
     setStatus("error", "WebGPU is unavailable. Try a recent Chrome or Edge.",
               "WebGPU is unavailable. Try a recent Chrome or Edge.");
@@ -177,8 +178,31 @@ onMounted(async () => {
         </div>
         <h1>Manim Playground</h1>
       </div>
+      <nav class="scene-tools" aria-label="Scene">
+        <button type="button" class="scene-switch" title="Your scenes and the examples"
+                aria-haspopup="dialog" @click="gallery.show()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" /></svg>
+          <span class="sr-only">Scene:</span>
+          <span class="scene-name">{{ scene?.name ?? "Untitled" }}</span>
+          <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+        </button>
+        <button id="new" type="button" title="New scene" @click="newScene">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          <span>New</span>
+        </button>
+        <div class="menu">
+          <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
+                  :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
+          </button>
+          <div v-if="menuOpen" class="menu-items" role="menu">
+            <button type="button" role="menuitem" @click="download">Download .py</button>
+            <button v-if="example" type="button" role="menuitem" :disabled="!changedFromExample"
+                    @click="restoreExample">Restore the original example</button>
+          </div>
+        </div>
+      </nav>
       <div class="top-tools">
-        <div class="stack" aria-label="Technology"><span>WebGPU</span><span>Pyodide</span></div>
         <button id="theme" type="button" class="icon theme" :title="themeLabel" :aria-label="themeLabel"
                 @click="cycleTheme">
           <svg v-if="themeChoice === 'light'" viewBox="0 0 24 24" aria-hidden="true">
@@ -198,42 +222,16 @@ onMounted(async () => {
   <main>
     <section class="panel code" aria-labelledby="editor-heading">
       <div class="panel-head">
-        <div class="panel-label">
-          <button type="button" class="scene-switch" title="Your scenes and the examples"
-                  aria-haspopup="dialog" @click="gallery.show()">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" /></svg>
-            <span class="sr-only">Scenes:</span>
-            <h2 id="editor-heading">{{ scene?.name ?? "Untitled" }}</h2>
-            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
-          </button>
-        </div>
-        <div class="head-tools">
-          <button id="new" type="button" title="New scene" @click="newScene">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            <span>New</span>
-          </button>
-          <div class="menu">
-            <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
-                    :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
-            </button>
-            <div v-if="menuOpen" class="menu-items" role="menu">
-              <button type="button" role="menuitem" @click="download">Download .py</button>
-              <button v-if="example" type="button" role="menuitem" :disabled="!changedFromExample"
-                      @click="restoreExample">Restore the original example</button>
-            </div>
-          </div>
-          <button id="run" type="button" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter"
-                  :disabled="busy" @click="run()">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="M8 5v14l11-7z" /></svg>
-            {{ playback?.building ? "Building…" : "Run" }}
-          </button>
-        </div>
+        <div class="panel-label"><h2 id="editor-heading">Code</h2></div>
+        <button id="run" type="button" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter"
+                :disabled="busy" @click="run()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="M8 5v14l11-7z" /></svg>
+          {{ playback?.building ? "Building…" : "Run" }}
+        </button>
       </div>
       <div id="editor" ref="editorEl"></div>
       <div class="editor-foot">
         <span id="draft-note" aria-live="polite">{{ draftNote }}</span>
-        <button type="button" class="link" @click="gallery.show()">Examples</button>
         <span class="shortcut"><kbd>{{ runKey }}</kbd> run</span>
       </div>
     </section>
