@@ -2,7 +2,9 @@ node_modules/
 dist/
 # Built by scripts/build-artifacts.sh from the submodules.
 public/manim-src.zip
-public/pkg/
+src/player/
+public/artifacts.json
 public/manim_text-*.whl
 public/fonts/
 .DS_Store
+test-results/

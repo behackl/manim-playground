@@ -1,8 +1,10 @@
 #!/bin/sh
-# Builds manim's artifacts for the playground into public/:
-#   pkg/            the WASM player (manim's native crate, feature "web")
-#   manim-src.zip   manim's Python source and the browser helpers (web/py/)
-#   manim_text-*.whl, fonts/   text layout: the manim-text wheel and Inter
+# Builds manim's artifacts for the playground:
+#   src/player/     the WASM player (manim's native crate, feature "web"),
+#                   bundled by Vite
+#   public/manim-src.zip   manim's Python source and the browser helpers (web/py/)
+#   public/manim_text-*.whl, public/fonts/   the manim-text wheel and Inter
+#   public/artifacts.json  the wheel's file name, for the page
 #
 # MANIM_DIR and MANIM_TEXT_DIR default to the submodules under vendor/;
 # point them at a working tree to work on both repositories at once.
@@ -28,8 +30,8 @@ mkdir -p "$out/fonts"
 echo "player: $manim/native"
 (cd "$manim/native" && cargo build --release --lib --target wasm32-unknown-unknown \
     --no-default-features --features web)
-rm -rf "$out/pkg"
-wasm-bindgen --target web --out-dir "$out/pkg" --out-name manim \
+rm -rf "$root/src/player"
+wasm-bindgen --target web --out-dir "$root/src/player" --out-name manim \
     "$manim/native/target/wasm32-unknown-unknown/release/_native.wasm"
 
 echo "python: $manim"
@@ -41,6 +43,7 @@ rm -f "$out/manim-src.zip"
 echo "text: $wheel"
 rm -f "$out"/manim_text-*.whl
 cp "$wheel" "$out/"
+printf '{ "wheel": "%s" }\n' "$(basename "$wheel")" > "$out/artifacts.json"
 cp "$fonts/Inter-VariableFont_opsz,wght.ttf" "$out/fonts/Inter.ttf"
 cp "$fonts/Inter-Italic-VariableFont_opsz,wght.ttf" "$out/fonts/Inter-Italic.ttf"
 curl -fsSL https://raw.githubusercontent.com/rsms/inter/master/LICENSE.txt > "$out/fonts/Inter-LICENSE.txt"

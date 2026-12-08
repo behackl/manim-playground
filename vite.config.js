@@ -8,6 +8,8 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   base: "/manim/web/",
   plugins: [vue(), tailwindcss()],
+  // Pyodide loads its runtime from indexURL itself; pre-bundling breaks that.
+  optimizeDeps: { exclude: ["pyodide"] },
   build: {
     rollupOptions: {
       input: {

@@ -17,8 +17,9 @@ submodules; the app's build artifacts come from them.
 
 1. Build the manim-text Pyodide wheel in the manim-text checkout (see its
    README, "Building"); it lands in `dist-pyodide/`.
-2. `pnpm build:artifacts` builds the WASM player and manim's Python source
-   into `public/` and copies the wheel and the Inter fonts there.
+2. `pnpm build:artifacts` builds the WASM player into `src/player/` and
+   manim's Python source into `public/`, and copies the wheel and the Inter
+   fonts to `public/`.
 
 Needs cargo with the `wasm32-unknown-unknown` target, the `wasm-bindgen` CLI
 at the version in manim's `native/Cargo.lock`, `zip`, and `curl`.
@@ -39,5 +40,16 @@ MANIM_DIR=~/code/manim-worktrees/wire MANIM_TEXT_DIR=~/code/manim-text pnpm buil
 pnpm dev      # http://localhost:5173/manim/web/
 pnpm build    # dist/, for /manim/web/
 ```
+
+## Tests
+
+```sh
+pnpm test              # unit tests (timeline)
+pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm dev
+```
+
+`test:examples` takes the page's URL, an output directory for the
+screenshots, and parts of example names to run only those:
+`pnpm test:examples http://localhost:5173/manim/web/ test-results/examples Text`.
 
 Pages: `/` (examples), `/gist/#{id}[/{file}]`, `/gh/#{owner}/{repo}/{ref}/{path}`.

@@ -1,0 +1,282 @@
+import { reactive } from "vue";
+import initPlayer, { Player } from "./player/manim.js";
+import { packetAt, seekPlan } from "./timeline.js";
+
+// Playback of a run on the canvas, and interactive mode.
+//
+// A run is split into independently decodable packet chunks (a checkpoint every
+// `checkpointEvery` packets). The timeline speaks in scene seconds, not packets,
+// including frozen waits and gaps: `spans` maps logical frames to packets.
+
+export const SIZE = { width: 1280, height: 720, frameRate: 30 };
+
+export async function createStage(canvas, python, { onError }) {
+  await initPlayer();
+  let player = await Player.create(canvas);
+
+  const state = reactive({
+    timeline: { duration: 0, frame_rate: SIZE.frameRate, entries: [] },
+    position: 0,
+    playing: false,
+    loop: true,
+    live: false,
+    building: false,
+    canSeek: false,
+    info: "",
+  });
+
+  let packets = [], spans = [], checkpointEvery = 60;
+  let shown = -1, startedAt = 0, wanted = null, consumedPacket = false;
+  let scene = "", summary = "";
+
+  // Every use of the player goes through this queue: freeing it while a frame
+  // draws would hand Rust a freed object.
+  let queue = Promise.resolve();
+  const exclusive = (task) => (queue = queue.then(task, task));
+
+  async function resetPlayer() {
+    if (typeof player.reset_stream === "function") {
+      player.reset_stream();
+    } else if (consumedPacket) {
+      player.free();
+      player = await Player.create(canvas);
+    }
+    shown = -1;
+    consumedPacket = false;
+  }
+
+  async function showFrame(index) {
+    if (index < 0 || index === shown) return;
+    const { reset, first } = seekPlan(shown, index, checkpointEvery);
+    if (reset) await resetPlayer();
+    try {
+      consumedPacket = true;
+      for (let i = first; i < index; i++) player.advance(packets[i]);
+      player.render(packets[index]);
+      shown = index;
+    } catch (error) {
+      // The failed frame may already have changed the decoder.
+      shown = -1;
+      throw error;
+    }
+  }
+
+  function setPosition(seconds) {
+    state.position = Math.min(state.timeline.duration, Math.max(0, seconds));
+  }
+
+  function setPlaying(value) {
+    state.playing = value;
+    if (value) startedAt = performance.now() - state.position * 1000;
+  }
+
+  function fail(error) {
+    setPlaying(false);
+    onError(String(error));
+  }
+
+  function seek(seconds) {
+    setPlaying(false);
+    setPosition(seconds);
+    wanted = state.position; // dragging only needs the latest position
+  }
+
+  function stepFrame(direction) {
+    const { frame_rate: fps, duration } = state.timeline;
+    const last = Math.max(0, Math.ceil(duration * fps - 1e-8) - 1);
+    // Step from the logical frame the track shows, including frozen waits.
+    const frame = Math.min(last, Math.floor(state.position * fps + 1e-8));
+    seek(Math.min(last, Math.max(0, frame + direction)) / fps);
+  }
+
+  function togglePlay() {
+    if (!state.playing && state.position >= state.timeline.duration) setPosition(0);
+    setPlaying(!state.playing);
+  }
+
+  const updateSeek = () => { state.canSeek = !state.building && !state.live && spans.length > 0; };
+
+  // -- interactive mode ---------------------------------------------------------
+  // The last run's scene keeps running: every animation frame, the canvas's
+  // input goes to Python, which draws one packet.
+  let live = null, liveEvents = [], liveFrame = null, liveLast = 0, liveTimes = [];
+  let liveStarting = false;
+
+  function point(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * canvas.width / r.width,
+             y: (e.clientY - r.top) * canvas.height / r.height,
+             scale: canvas.width / r.width };
+  }
+  const listeners = {
+    pointerdown(e) {
+      canvas.setPointerCapture(e.pointerId);
+      canvas.focus({ preventScroll: true });
+      const p = point(e);
+      liveEvents.push({ type: "down", x: p.x, y: p.y, button: e.button });
+    },
+    pointerup(e) {
+      const p = point(e);
+      liveEvents.push({ type: "up", x: p.x, y: p.y, button: e.button });
+    },
+    pointermove(e) {
+      const p = point(e);
+      liveEvents.push({ type: e.buttons ? "drag" : "move", x: p.x, y: p.y,
+                        dx: e.movementX * p.scale, dy: e.movementY * p.scale });
+    },
+    wheel(e) {
+      e.preventDefault();
+      const p = point(e);
+      liveEvents.push({ type: "wheel", x: p.x, y: p.y, dy: e.deltaY });
+    },
+    contextmenu(e) { e.preventDefault(); },
+    keydown(e) { if (!e.repeat) { e.preventDefault(); liveEvents.push({ type: "keydown", key: e.key }); } },
+    keyup(e) { if (!e.repeat) { e.preventDefault(); liveEvents.push({ type: "keyup", key: e.key }); } },
+  };
+  for (const [kind, listener] of Object.entries(listeners)) {
+    canvas.addEventListener(kind, (e) => { if (live) listener(e); }, { passive: kind !== "wheel" });
+  }
+  canvas.tabIndex = 0;
+
+  async function startLive() {
+    if (live || liveStarting || state.building) return;
+    liveStarting = true;
+    wanted = null;
+    setPlaying(false);
+    state.canSeek = false;
+    try {
+      const started = python.startLive((packet) => {
+        liveFrame = packet.toJs();
+        packet.destroy?.();
+      });
+      await exclusive(resetPlayer);
+      live = started;
+      state.live = true;
+      liveEvents = []; liveLast = performance.now(); liveTimes = [];
+      canvas.focus({ preventScroll: true });
+    } catch (error) {
+      fail(error);
+      state.live = false;
+    } finally {
+      liveStarting = false;
+      if (!live) { updateSeek(); wanted = state.position; }
+    }
+  }
+
+  function stopLive() {
+    live?.destroy();
+    live = null;
+    state.live = false;
+    updateSeek();
+    wanted = state.position;
+    shown = -1; // the live player belongs to a different stream
+  }
+
+  // -- the frame loop -----------------------------------------------------------
+  async function tick(now) {
+    if (live) {
+      const dt = Math.min((now - liveLast) / 1000, 0.1);
+      liveLast = now;
+      const events = liveEvents;
+      liveEvents = [];
+      const t0 = performance.now();
+      const step = live.step(dt, events);
+      const pyMs = performance.now() - t0;
+      if (step.error) {
+        fail(step.error);
+        stopLive();
+      } else if (liveFrame) {
+        const frame = liveFrame;
+        liveFrame = null;
+        try {
+          await exclusive(() => { consumedPacket = true; player.render(frame); });
+        } catch (error) { fail(error); }
+        liveTimes.push(pyMs);
+        if (liveTimes.length > 30) liveTimes.shift();
+        const avg = liveTimes.reduce((a, b) => a + b, 0) / liveTimes.length;
+        state.info = `${scene} · interactive · Python ${avg.toFixed(1)} ms/frame · ` +
+          `${frame.length.toLocaleString()} B/frame`;
+      }
+    } else if (!state.building && !liveStarting && spans.length && (state.playing || wanted !== null)) {
+      let time = wanted;
+      wanted = null;
+      if (time === null) {
+        time = Math.max(0, (now - startedAt) / 1000);
+        const { duration } = state.timeline;
+        if (time >= duration) {
+          if (state.loop && duration > 0) {
+            time %= duration;
+            startedAt = now - time * 1000;
+          } else {
+            time = duration;
+            setPlaying(false);
+          }
+        }
+      }
+      const index = packetAt(spans, Math.floor(time * state.timeline.frame_rate + 1e-8));
+      try {
+        await exclusive(() => showFrame(index));
+        if (wanted === null && !state.building && !live) {
+          setPosition(time);
+          state.info = `${scene} · packet ${shown + 1}/${packets.length}${summary}`;
+        }
+      } catch (error) { fail(error); }
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  /** Runs `code`, then plays it (or starts interactive mode). Returns the scene name, or null. */
+  async function run(code, { interactive = false } = {}) {
+    if (state.building || liveStarting) return null;
+    state.building = true;
+    if (live) stopLive();
+    wanted = null;
+    setPlaying(false);
+    state.canSeek = false;
+    await new Promise((r) => setTimeout(r, 20)); // let the status paint
+    const collected = [];
+    const sink = (packet) => {
+      // Copied out of Python's memory: it is reused for the next packet.
+      collected.push(packet.toJs());
+      packet.destroy?.();
+    };
+    const started = performance.now();
+    try {
+      const checkpoint = typeof player.reset_stream === "function" ? 60 : 0;
+      const result = python.run(code, sink, { ...SIZE, checkpointEvery: checkpoint });
+      if (result.error) {
+        fail(result.error);
+        return null;
+      }
+      const seconds = ((performance.now() - started) / 1000).toFixed(2);
+      scene = result.scene;
+      summary = ` · built in ${seconds} s (Python) · ${(result.bytes / 1024).toFixed(0)} kB of packets`;
+      await exclusive(() => {
+        packets = collected;
+        spans = result.spans;
+        checkpointEvery = result.checkpoint_every;
+        shown = -1;
+      });
+      state.timeline = result.timeline;
+      setPosition(0);
+      if (!spans.length) {
+        state.info = `${scene} · no playback frames${summary}`;
+        return scene;
+      }
+      await exclusive(() => showFrame(packetAt(spans, 0)));
+      state.building = false;
+      if (interactive) await startLive();
+      else setPlaying(true);
+      return scene;
+    } catch (error) {
+      fail(error);
+      return null;
+    } finally {
+      state.building = false;
+      updateSeek();
+    }
+  }
+
+  return { state, run, seek, stepFrame, togglePlay, startLive, stopLive };
+}

@@ -4,6 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Manim Playground</title>
+    <script>
+      // The theme before the first paint (src/theme.js keeps it in sync).
+      try {
+        const saved = localStorage.getItem("manim.playground.theme");
+        if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+      } catch {}
+      document.documentElement.dataset.colorScheme = document.documentElement.dataset.theme
+        || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    </script>
   </head>
   <body>
     <div id="app"></div>

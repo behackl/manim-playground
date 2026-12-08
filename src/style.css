@@ -1,8 +1,18 @@
 @import "tailwindcss";
+/* #7's design, as it was on the spike; tokens and Tailwind classes in step 3. */
+@import "./workbench.css";
 
-/* Theme tokens come in step 3; Manim's logo colors for now. */
 @theme {
   --color-sage: #81b29a;
   --color-navy: #454866;
   --color-coral: #e07a5f;
 }
+
+/* The mount point stays out of the page's flex layout. */
+#app { display: contents; }
+
+/* Tailwind's preflight makes SVGs blocks and headings normal weight; the
+   workbench design was written against browser defaults. */
+button svg { display: inline-block; }
+.brand h1, .panel-head h2 { font-weight: 700; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
