@@ -1,0 +1,8 @@
+[submodule "vendor/manim"]
+	path = vendor/manim
+	url = git@github.com:behackl/manim.git
+	branch = spike/wire-format
+[submodule "vendor/manim-text"]
+	path = vendor/manim-text
+	url = git@github.com:behackl/manim-text.git
+	branch = main
