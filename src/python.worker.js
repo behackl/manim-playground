@@ -43,23 +43,14 @@ function loadMathJax() {
   return mathJaxLoading;
 }
 async function importMathJax() {
-  const [{ mathjax }, { TeX }, { SVG }, { liteAdaptor }, { RegisterHTMLHandler }, { AllPackages }] =
-    await Promise.all([
-      import("mathjax-full/js/mathjax.js"),
-      import("mathjax-full/js/input/tex.js"),
-      import("mathjax-full/js/output/svg.js"),
-      import("mathjax-full/js/adaptors/liteAdaptor.js"),
-      import("mathjax-full/js/handlers/html.js"),
-      import("mathjax-full/js/input/tex/AllPackages.js"),
-    ]);
-  const adaptor = liteAdaptor();
-  RegisterHTMLHandler(adaptor);
-  const document = mathjax.document("", {
-    InputJax: new TeX({ packages: AllPackages }),
-    OutputJax: new SVG({ fontCache: "none" }),
-  });
-  texToSvg = (tex, display) => adaptor.innerHTML(document.convert(tex, { display: !!display }));
+  // A bundle of its own (vite.config.js, mathjaxBundle): a chunk shared with
+  // this worker would import the worker's file, which Safari then runs again.
+  texToSvg = (await import(/* @vite-ignore */ MATHJAX_URL)).texToSvg;
 }
+// In development, the dev server serves the module; built, its own file.
+const MATHJAX_URL = import.meta.env.DEV
+  ? new URL("./mathjax.js", import.meta.url).href
+  : new URL(`${import.meta.env.BASE_URL}assets/mathjax.js`, self.location.origin).href;
 
 const toJs = (proxy) => {
   try {
