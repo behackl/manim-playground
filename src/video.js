@@ -1,18 +1,24 @@
-import {
-  BufferTarget, Mp4OutputFormat, Output, QUALITY_HIGH, VideoSample, VideoSampleSource,
-  WebMOutputFormat, getFirstEncodableVideoCodec,
-} from "mediabunny";
-
 // Encodes a run into a video file in the browser (WebCodecs, muxed by
-// Mediabunny): H.264 in MP4 where the browser can encode it, else VP9 or AV1
-// in WebM.
+// Mediabunny): H.264 in MP4 where the browser can encode it, else VP9, AV1 or
+// VP8 in WebM. Mediabunny (about 250 kB) loads on the first export only.
+
+// Mediabunny's codec names, with a WebCodecs codec string to ask the browser.
+const FORMATS = [
+  { codec: "avc", probe: "avc1.640028", extension: "mp4", type: "video/mp4" },
+  { codec: "vp9", probe: "vp09.00.40.08", extension: "webm", type: "video/webm" },
+  { codec: "av1", probe: "av01.0.08M.08", extension: "webm", type: "video/webm" },
+  { codec: "vp8", probe: "vp8", extension: "webm", type: "video/webm" },
+];
 
 /** The format a video download will have, or null if the browser can't encode any. */
-export async function videoFormat({ width, height }) {
-  const mp4 = await getFirstEncodableVideoCodec(["avc"], { width, height });
-  if (mp4) return { codec: mp4, extension: "mp4", type: "video/mp4" };
-  const webm = await getFirstEncodableVideoCodec(["vp9", "av1", "vp8"], { width, height });
-  if (webm) return { codec: webm, extension: "webm", type: "video/webm" };
+export async function videoFormat({ width, height, frameRate }) {
+  if (typeof VideoEncoder === "undefined") return null;
+  for (const format of FORMATS) {
+    const config = { codec: format.probe, width, height, framerate: frameRate, bitrate: 8e6 };
+    try {
+      if ((await VideoEncoder.isConfigSupported(config)).supported) return format;
+    } catch { /* not this one */ }
+  }
   return null;
 }
 
@@ -22,8 +28,11 @@ export async function videoFormat({ width, height }) {
  * along the way.
  */
 export async function encodeVideo(eachFrame, { width, height, frameRate }, progress = () => {}) {
-  const format = await videoFormat({ width, height });
-  if (!format) throw new Error("This browser cannot encode video (no WebCodecs encoder for H.264, VP9 or AV1).");
+  const format = await videoFormat({ width, height, frameRate });
+  if (!format) throw new Error("This browser cannot encode video (no WebCodecs encoder for H.264, VP9, AV1 or VP8).");
+  const {
+    BufferTarget, Mp4OutputFormat, Output, QUALITY_HIGH, VideoSample, VideoSampleSource, WebMOutputFormat,
+  } = await import("mediabunny");
   const output = new Output({
     format: format.extension === "mp4" ? new Mp4OutputFormat({ fastStart: "in-memory" }) : new WebMOutputFormat(),
     target: new BufferTarget(),
