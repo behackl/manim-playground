@@ -118,3 +118,4 @@ dialog.gallery::backdrop { background: var(--backdrop); backdrop-filter: blur(2p
   color: var(--faint); font-size: 12px; }
 button.link { border: 0; background: none; min-height: 0; padding: 0; color: var(--accent); cursor: pointer; }
 button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
+.card.new svg.plus { width: 34px; height: 34px; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

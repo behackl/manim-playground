@@ -8,7 +8,24 @@ defineProps({
   scenes: { type: Array, required: true },
   current: { type: String, default: null },
 });
-const emit = defineEmits(["new", "example", "open", "remove", "source"]);
+const emit = defineEmits(["new", "example", "open", "remove", "source", "file"]);
+
+// "Open .py": a scene from a file on this device.
+const fileInput = ref(null);
+const fileError = ref("");
+async function openFile(event) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  if (file.size > 1_000_000) {
+    fileError.value = `${file.name} is too large for a scene (${Math.round(file.size / 1024)} kB).`;
+    return;
+  }
+  fileError.value = "";
+  const text = await file.text();
+  dialog.value.close();
+  emit("file", { name: file.name, text });
+}
 
 // "Open from GitHub": a pasted gist or file URL goes to its page.
 const link = ref("");
@@ -30,7 +47,7 @@ function openLink() {
 
 const dialog = ref(null);
 defineExpose({
-  show: () => dialog.value.showModal(),
+  show: () => { if (!dialog.value.open) dialog.value.showModal(); },
   close: () => dialog.value.close(),
 });
 
@@ -90,6 +107,7 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
           <button type="submit" :disabled="!link.trim()">Open</button>
         </form>
         <p v-if="linkError" class="link-error" role="alert">{{ linkError }}</p>
+        <p v-if="fileError" class="link-error" role="alert">{{ fileError }}</p>
       </section>
 
       <section aria-labelledby="examples-heading">
@@ -101,6 +119,18 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
               <strong>New scene</strong>
               <span class="hint">A circle that turns into a square, to edit.</span>
             </button>
+          </li>
+          <li>
+            <button type="button" class="card new" data-example="file" @click="fileInput.click()">
+              <span class="thumb">
+                <svg class="plus" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6m-3-3 3-3 3 3" />
+                </svg>
+              </span>
+              <strong>Open .py</strong>
+              <span class="hint">A scene from a file on this device.</span>
+            </button>
+            <input ref="fileInput" type="file" accept=".py,text/x-python,text/plain" hidden @change="openFile">
           </li>
           <li v-for="example in examples" :key="example.id">
             <button type="button" class="card" :data-example="example.id"

@@ -22,7 +22,6 @@ export async function createStage(canvas, python, { onError }) {
     live: false,
     building: false,
     exporting: false,
-    liveFrames: 0, // drawn in interactive mode, for measuring
     stalled: false, // interactive mode waits too long for Python (an endless handler?)
     canSeek: false,
     info: "",
@@ -193,7 +192,6 @@ export async function createStage(canvas, python, { onError }) {
         stopLive();
       } else if (step.frame) {
         await exclusive(() => { consumedPacket = true; player.render(step.frame); });
-        state.liveFrames++;
         liveTimes.push(step.ms);
         if (liveTimes.length > 30) liveTimes.shift();
         const avg = liveTimes.reduce((a, b) => a + b, 0) / liveTimes.length;

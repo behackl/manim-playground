@@ -64,7 +64,9 @@ const NEXT_THEME = { system: "light", light: "dark", dark: "system" };
 const themeLabel = computed(() =>
   `${THEMES[themeChoice.value]} · switch to ${THEMES[NEXT_THEME[themeChoice.value]].toLowerCase()}`);
 const cycleTheme = () => setTheme(NEXT_THEME[themeChoice.value]);
-const runKey = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ ↵" : "Ctrl ↵";
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+const runKey = isMac ? "⌘ ↵" : "Ctrl ↵";
+const modKey = isMac ? "⌘" : "Ctrl+";
 
 function onEdit(text) {
   code.value = text;
@@ -86,6 +88,10 @@ function show(opened, { interactive = false } = {}) {
 function newScene() {
   show(scenes.add(STARTER));
   editor.focus();
+}
+/** A scene from a file the user picked (the gallery's "Open .py"); their own, so it runs. */
+function openFile({ text }) {
+  show(scenes.add(text));
 }
 function openExample(id) {
   const chosen = exampleById(id);
@@ -119,6 +125,21 @@ function downloadCode() {
   openMenu.value = null;
   const name = scene.value.name.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
   save(new Blob([code.value], { type: "text/x-python;charset=utf-8" }), `${name}.py`);
+}
+// Keyboard: Mod+O opens the gallery, Mod+Shift+N a new scene (Mod+N is the
+// browser's new window). Not while typing in a text field other than the editor.
+function onShortcut(e) {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+  const inField = e.target.closest?.("input, textarea, select") && !e.target.closest(".cm-editor");
+  if (inField) return;
+  const key = e.key.toLowerCase();
+  if (key === "o" && !e.shiftKey) {
+    e.preventDefault();
+    gallery.value?.show();
+  } else if (key === "n" && e.shiftKey) {
+    e.preventDefault();
+    newScene();
+  }
 }
 function closeMenu(e) {
   if (e.type === "keydown" ? e.key === "Escape" : !e.target.closest(".menu")) openMenu.value = null;
@@ -361,6 +382,7 @@ onMounted(async () => {
   });
   document.addEventListener("click", closeMenu);
   document.addEventListener("keydown", closeMenu);
+  document.addEventListener("keydown", onShortcut);
   if (!navigator.gpu) {
     setStatus("error", "WebGPU is unavailable. Try a recent Chrome or Edge.",
               "WebGPU is unavailable. Try a recent Chrome or Edge.");
@@ -374,7 +396,6 @@ onMounted(async () => {
       // A stopped run's error is not one: stop() reports it.
       onError: (message) => { if (!message.includes(Stopped.name)) showError(message); },
     });
-    if (import.meta.env.DEV) window.__stage = stage.value;
   } catch (error) {
     setStatus("error", "Could not start the WebGPU renderer.", "Could not start the WebGPU renderer.");
     log.value = String(error);
@@ -415,14 +436,16 @@ addEventListener("popstate", onAddressChange);
         <h1>Manim Playground</h1>
       </div>
       <nav class="scene-tools" aria-label="Scene">
-        <button type="button" class="scene-switch" title="Your scenes and the examples"
+        <button type="button" class="scene-switch" :title="`Your scenes and the examples (${modKey}O)`"
+                aria-keyshortcuts="Control+O Meta+O"
                 aria-haspopup="dialog" @click="gallery.show()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" /></svg>
           <span class="sr-only">Scene:</span>
           <span class="scene-name">{{ scene?.name ?? "Untitled" }}</span>
           <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
         </button>
-        <button id="new" type="button" title="New scene" @click="newScene">
+        <button id="new" type="button" :title="`New scene (${modKey}⇧N)`"
+                aria-keyshortcuts="Control+Shift+N Meta+Shift+N" @click="newScene">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           <span>New</span>
         </button>
@@ -586,5 +609,5 @@ addEventListener("popstate", onAddressChange);
   </main>
   <Gallery ref="gallery" :examples="EXAMPLES" :scenes="scenes.store.list" :current="scenes.store.current"
            @new="newScene" @example="openExample" @open="openScene" @remove="removeScene"
-           @source="openSource" />
+           @source="openSource" @file="openFile" />
 </template>
