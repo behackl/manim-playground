@@ -193,4 +193,6 @@ self.onmessage = async ({ data: { id, type, ...args } }) => {
     post({ id, error: String(error?.message ?? error) });
   }
 };
-ready.catch((error) => post({ type: "failed", error: String(error?.message ?? error) }));
+const failed = (error) => post({ type: "failed", error: String(error?.stack ?? error?.message ?? error) });
+ready.catch(failed);
+self.addEventListener("unhandledrejection", (event) => failed(event.reason));

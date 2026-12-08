@@ -37,7 +37,12 @@ export function startPython(status) {
       if ("error" in data) call.reject(new Error(data.error));
       else call.resolve(data.result);
     };
-    worker.onerror = (event) => failed(new Error(event.message || "The Python worker failed to start."));
+    // A module worker that fails to load (or to import a module) ends up here.
+    worker.onerror = (event) => {
+      event.preventDefault?.();
+      failed(new Error(event.message || "The Python worker failed to load (see the browser console)."));
+    };
+    worker.onmessageerror = () => failed(new Error("A message from the Python worker could not be read."));
     call("ready").then(loaded, failed);
   }
 

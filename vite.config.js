@@ -8,8 +8,17 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   base: "/manim/web/",
   plugins: [vue(), tailwindcss()],
-  // Pyodide loads its runtime from indexURL itself; pre-bundling breaks that.
-  optimizeDeps: { exclude: ["pyodide"] },
+  optimizeDeps: {
+    // Pyodide loads its runtime from indexURL itself; pre-bundling breaks that.
+    exclude: ["pyodide"],
+    // Only the Python worker imports MathJax. Pre-bundled at startup, the dev
+    // server doesn't find it late and reload the page under a loading worker.
+    include: [
+      "mathjax-full/js/mathjax.js", "mathjax-full/js/input/tex.js", "mathjax-full/js/output/svg.js",
+      "mathjax-full/js/adaptors/liteAdaptor.js", "mathjax-full/js/handlers/html.js",
+      "mathjax-full/js/input/tex/AllPackages.js",
+    ],
+  },
   build: {
     rollupOptions: {
       input: {
