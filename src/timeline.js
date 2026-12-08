@@ -26,6 +26,18 @@ function tickInterval(duration) {
   return ([1, 2, 5, 10].find((factor) => factor * base >= approx) ?? 10) * base;
 }
 
+/**
+ * A short label for an animation's type as the timeline records it
+ * (`manim.animation.creation.Create`): its class name, but `animate` for
+ * `.animate` (manim's private `_MethodAnimation`), and no leading underscore
+ * on other private classes.
+ */
+export function animationLabel(type) {
+  const name = type.split(".").at(-1);
+  if (name === "_MethodAnimation") return "animate";
+  return name.replace(/^_+/, "") || name;
+}
+
 const percent = (seconds, duration) => 100 * Math.max(0, Math.min(1, seconds / duration));
 
 /** Ruler labels: about six round steps. `left` is in percent of the duration. */
@@ -50,7 +62,7 @@ export function timelineMarks(timeline) {
     if (entry.kind === "section") {
       sections.push({ left, name: entry.name });
     } else if (entry.kind === "play" || entry.kind === "wait") {
-      const names = entry.animations.map(({ type }) => type.split(".").at(-1)).join(" + ");
+      const names = entry.animations.map(({ type }) => animationLabel(type)).join(" + ");
       const label = entry.kind === "wait" ? "Wait" : names || "Play";
       blocks.push({
         left,

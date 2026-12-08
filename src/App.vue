@@ -9,7 +9,7 @@ import { createEditor } from "./editor.js";
 import { Stopped, startPython } from "./python.js";
 import { SIZE, createStage } from "./stage.js";
 import { encodeVideo, videoFormat } from "./video.js";
-import { colorScheme, setTheme, themeChoice } from "./theme.js";
+import { setTheme, themeChoice } from "./theme.js";
 import Gallery from "./Gallery.vue";
 import Spinner from "./Spinner.vue";
 import Timeline from "./Timeline.vue";
@@ -329,7 +329,6 @@ function toggleLive(on) {
   else stage.value.stopLive();
 }
 
-watch(colorScheme, (scheme) => editor?.setDark(scheme === "dark"));
 
 // Python must not outlive the page: a worker left running (a scene in a loop,
 // a page replaced by the dev server, a tab kept in Safari's back-forward
@@ -352,7 +351,7 @@ onBeforeUnmount(() => {
 
 onMounted(async () => {
   editor = createEditor(editorEl.value, {
-    doc: code.value, dark: colorScheme.value === "dark", onChange: onEdit, onRun: () => run(),
+    doc: code.value, onChange: onEdit, onRun: () => run(),
   });
   document.addEventListener("click", closeMenu);
   document.addEventListener("keydown", closeMenu);

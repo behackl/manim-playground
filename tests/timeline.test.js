@@ -53,3 +53,11 @@ test("blocks and sections are placed in percent of the duration", () => {
   ]);
   assert.equal(blocks[1].title, "Wait · 1.00–3.00 s · skipped");
 });
+
+test("animation labels", async () => {
+  const { animationLabel } = await import("../src/timeline.js");
+  assert.equal(animationLabel("manim.animation.creation.Create"), "Create");
+  assert.equal(animationLabel("manim.animation.transform._MethodAnimation"), "animate");
+  assert.equal(animationLabel("manim.animation.speedmodifier._Private"), "Private");
+  assert.equal(animationLabel("MyAnimation"), "MyAnimation");
+});

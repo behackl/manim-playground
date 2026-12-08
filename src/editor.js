@@ -1,9 +1,10 @@
 import { EditorView, basicSetup } from "codemirror";
 import { keymap } from "@codemirror/view";
-import { Compartment, EditorState, Prec } from "@codemirror/state";
+import { EditorState, Prec } from "@codemirror/state";
 import { indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { python, pythonLanguage } from "@codemirror/lang-python";
-import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
+import { HighlightStyle } from "@codemirror/language";
+import { tags as t } from "@lezer/highlight";
 
 // Completion: Jedi (web/py/completion.py, in the Python worker); manim's names
 // as a word list while the worker is busy; until Pyodide has loaded manim,
@@ -41,25 +42,41 @@ async function complete(context) {
   };
 }
 
-const darkTheme = [
+// One editor theme for both colour schemes: every colour is a token from
+// theme.css, so switching the scheme needs nothing here.
+const theme = [
   EditorView.theme({
-    "&": { color: "var(--text)" },
+    "&": { color: "var(--text)", backgroundColor: "var(--editor)" },
     ".cm-content": { caretColor: "var(--text)" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--text)" },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, & .cm-content ::selection": {
-      backgroundColor: "#4c5160",
+      backgroundColor: "var(--selection)",
     },
-    ".cm-tooltip": { color: "var(--text)", backgroundColor: "#33302e", borderColor: "var(--line)" },
+    ".cm-matchingBracket": { backgroundColor: "var(--selection)", outline: "1px solid var(--line-strong)" },
+    ".cm-tooltip": { color: "var(--text)", backgroundColor: "var(--surface)", borderColor: "var(--line)" },
     ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
-      color: "#171d19", backgroundColor: "var(--logo-green)",
+      color: "var(--on-accent)", backgroundColor: "var(--accent)",
     },
-  }, { dark: true }),
-  syntaxHighlighting(oneDarkHighlightStyle),
+    ".cm-completionDetail": { color: "var(--dim)" },
+    ".cm-foldPlaceholder": { backgroundColor: "var(--raised)", borderColor: "var(--line)", color: "var(--dim)" },
+  }),
+  syntaxHighlighting(HighlightStyle.define([
+    { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword, t.definitionKeyword],
+      color: "var(--code-keyword)" },
+    { tag: [t.function(t.definition(t.variableName)), t.definition(t.className)],
+      color: "var(--code-def)", fontWeight: "600" },
+    { tag: [t.function(t.variableName), t.function(t.propertyName), t.className],
+      color: "var(--code-name)" },
+    { tag: [t.string, t.special(t.string), t.docString], color: "var(--code-string)" },
+    { tag: [t.number, t.bool, t.null, t.atom], color: "var(--code-number)" },
+    { tag: [t.comment, t.lineComment], color: "var(--code-comment)", fontStyle: "italic" },
+    { tag: [t.operator, t.punctuation, t.bracket], color: "var(--code-operator)" },
+    { tag: [t.self, t.special(t.variableName)], color: "var(--code-self)" },
+    { tag: t.invalid, color: "var(--error)" },
+  ])),
 ];
 
-export function createEditor(parent, { doc, dark, onChange, onRun }) {
-  const theme = new Compartment();
-  let isDark = dark;
+export function createEditor(parent, { doc, onChange, onRun }) {
   const extensions = [
     basicSetup, python(),
     EditorView.contentAttributes.of({ "aria-label": "Scene Python source" }),
@@ -73,7 +90,7 @@ export function createEditor(parent, { doc, dark, onChange, onRun }) {
     Prec.high(keymap.of([{ key: "Mod-Enter", run: () => { onRun(); return true; } }])),
   ];
   const state = (text) => EditorState.create({
-    doc: text, extensions: [...extensions, theme.of(isDark ? darkTheme : [])],
+    doc: text, extensions: [...extensions, theme],
   });
   const view = new EditorView({ state: state(doc), parent });
   return {
@@ -81,10 +98,6 @@ export function createEditor(parent, { doc, dark, onChange, onRun }) {
     load(text) {
       view.setState(state(text));
       view.scrollDOM.scrollTop = view.scrollDOM.scrollLeft = 0;
-    },
-    setDark(value) {
-      isDark = value;
-      view.dispatch({ effects: theme.reconfigure(isDark ? darkTheme : []) });
     },
     code: () => view.state.doc.toString(),
     focus: () => view.focus(),

@@ -1,0 +1,131 @@
+/* Colour tokens: every colour of the page, once per theme. Components use
+   only these (as var(--…), or as Tailwind colours: bg-surface, text-dim, …).
+   Manim's logo colours are the accents; paper tones in light, warm charcoal
+   in dark. */
+
+@theme {
+  --color-sage: #81b29a;
+  --color-navy: #454866;
+  --color-coral: #e07a5f;
+
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-dim: var(--dim);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+}
+
+:root {
+  color-scheme: light;
+  --sage: #81b29a;
+  --navy: #454866;
+  --coral: #e07a5f;
+
+  --page: #f1ece6;         /* behind the panels */
+  --surface: #fffcf8;      /* panels, cards, menus */
+  --raised: #f8f2ea;       /* buttons, bars inside a panel */
+  --raised-hover: #f0e9e3;
+  --sunken: #eadfd6;       /* tracks: the timeline */
+  --editor: #fffdfa;
+  --line: #ded5cb;
+  --line-strong: #a29dad;  /* hovered borders */
+  --text: #343434;
+  --dim: #655f60;
+  --faint: #8b8385;        /* line numbers, quiet hints */
+
+  /* One accent in both themes: Run, focus, links, the playhead. */
+  --accent: #454866;
+  --accent-hover: #323650;
+  --on-accent: #fffdf9;
+  --live: #3c6b55;         /* interactive mode */
+  --on-coral: #2b1510;     /* text on coral: Stop */
+  /* Run, in both themes: sage with dark text. */
+  --run: #81b29a;
+  --run-hover: #6fa088;
+  --on-run: #142a1f;
+
+  --warn: #af6b24;         /* loading, sections */
+  --warn-bg: #f6ead9;
+  --warn-text: #5a4325;
+  --error: #b84939;
+  --error-bg: #f8eae4;
+  --error-text: #852e25;
+  --error-line: #dbafa2;
+
+  --segment: var(--sage);
+  --segment-text: #172f24;
+  --segment-wait: var(--coral);
+  --segment-wait-text: #3e1f19;
+  --segment-skipped: #e2dee7;
+  --segment-skipped-text: #504658;
+
+  --selection: #dcdbe8;
+  --active-line: #eee9f4;
+  --stage: radial-gradient(ellipse at 50% 34%, #faf6f0 0%, #ece6e2 80%);
+  /* The black canvas on paper: a dark frame, so it reads as a screen, not a hole. */
+  --canvas-frame: #3a3634;
+  --shadow: #3434341f;
+  --backdrop: #2a24214d;
+  --on-canvas: #e9e4dc;    /* text over the canvas (spinner) */
+
+  /* Python in the editor, from the logo's colours. */
+  --code-keyword: #6b3d8f;
+  --code-name: #2f6f8f;
+  --code-def: #3c6b55;
+  --code-string: #a2502f;
+  --code-number: #8a5a12;
+  --code-comment: #8b8385;
+  --code-operator: #5c5658;
+  --code-self: #9b4058;
+}
+
+:root[data-color-scheme="dark"] {
+  color-scheme: dark;
+  --page: #242020;
+  --surface: #302b29;
+  --raised: #3a312d;
+  --raised-hover: #483a33;
+  --sunken: #221d1b;
+  --editor: #272321;
+  --line: #504540;
+  --line-strong: #998477;
+  --text: #f4ece2;
+  --dim: #c7b8ad;
+  --faint: #9b8b80;
+
+  --accent: #81b29a;
+  --accent-hover: #a7d6ba;
+  --run-hover: #a7d6ba;
+  --on-accent: #172a21;
+  --live: #9dcbb4;
+
+  --warn: #e8a96e;
+  --warn-bg: #3f3326;
+  --warn-text: #f0d6b2;
+  --error: #e07a5f;
+  --error-bg: #442d29;
+  --error-text: #ffb6a2;
+  --error-line: #895748;
+
+  --segment-skipped: #454866;
+  --segment-skipped-text: #e4e6f5;
+
+  --selection: #4c5160;
+  --active-line: #3c312b;
+  --stage: radial-gradient(ellipse at 50% 34%, #44352e 0%, #302925 80%);
+  --canvas-frame: #79665c;
+  --shadow: #00000055;
+  --backdrop: #0000008a;
+
+  --code-keyword: #d7a6f0;
+  --code-name: #8fc6e6;
+  --code-def: #a7d6ba;
+  --code-string: #f0a689;
+  --code-number: #e8c07a;
+  --code-comment: #9b8b80;
+  --code-operator: #cdbfb4;
+  --code-self: #f29bb0;
+}
