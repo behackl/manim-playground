@@ -65,8 +65,11 @@ let live = null, liveFrame = null;
 
 async function load() {
   // Everything that doesn't need Python starts at once.
+  const artifacts = fetch(new URL("artifacts.json", base)).then((r) => r.json());
+  // Pyodide's package list (it fetches it too; the browser's cache serves both).
+  const lockfile = fetch(PYODIDE_CDN + "pyodide-lock.json").then((r) => r.json());
   const files = (async () => {
-    const { wheel } = await (await fetch(new URL("artifacts.json", base))).json();
+    const { wheel } = await artifacts;
     const [zip, wheelBytes, ...fonts] = await Promise.all([
       fetchBytes("manim-src.zip"), fetchBytes(wheel),
       fetchBytes("fonts/Inter.ttf"), fetchBytes("fonts/Inter-Italic.ttf"),
@@ -77,14 +80,19 @@ async function load() {
   status("Loading Python (Pyodide)…");
   pyodide = await loadPyodide({ indexURL: PYODIDE_CDN });
   mark("Pyodide started");
-  await pyodide.loadPackage(["micropip", "numpy", "scipy", "pillow", "networkx", "pygments",
-    "rich", "decorator", "beautifulsoup4", "tqdm", "typing-extensions", "jedi"]);
+  // What manim imports. Not jedi (completion loads it on first use, see
+  // "warmUp") and not networkx's declared dependencies: Pyodide's networkx
+  // lists matplotlib (about 9 MB with its own), which networkx doesn't import
+  // and manim doesn't use. A wheel's URL installs that wheel only.
+  const networkx = PYODIDE_CDN + (await lockfile).packages.networkx.file_name;
+  // manim's pure-Python dependencies that Pyodide doesn't ship, from this site
+  // (scripts/wheels.txt), so no PyPI lookups.
+  const { dependencies = [] } = await artifacts;
+  await pyodide.loadPackage([
+    "micropip", "numpy", "scipy", "pillow", "pygments", "rich", "decorator", "beautifulsoup4", "tqdm",
+    "typing-extensions", networkx, ...dependencies.map((name) => new URL(`wheels/${name}`, base).href),
+  ]);
   mark("packages loaded");
-  status("Installing Manim’s Python dependencies…");
-  await pyodide.runPythonAsync(`
-import micropip
-await micropip.install(["click>=8.5", "cloup", "svgelements", "isosurfaces", "screeninfo"], reinstall=True)
-`);
   status("Loading Manim…");
   const { zip, wheel, wheelBytes, fonts } = await files;
   mark("files fetched");
@@ -117,16 +125,21 @@ sorted(
     if not name.startswith("_") and not inspect.ismodule(value)
 )`).toJs(),
   });
-  pyodide.runPython("import completion");
   mark("manim imported");
-  // Index manim for Jedi (about a second) after the page has its first run.
-  setTimeout(() => {
-    try {
-      pyodide.runPython("completion.warm_up()");
-    } catch (error) {
-      console.warn("Jedi is not available", error);
-    }
-  }, 500);
+}
+
+// Completion (web/py/completion.py, Jedi): loaded when the editor is first
+// used (warmUp), not at startup: jedi and parso are 1.7 MB, and many visitors
+// only watch. Until then the editor completes from manim's names.
+let completionLoading = null;
+function loadCompletion() {
+  completionLoading ??= (async () => {
+    await ready;
+    await pyodide.loadPackage(["jedi"]);
+    pyodide.runPython("import completion\ncompletion.warm_up()");
+    mark("completion ready");
+  })();
+  return completionLoading;
 }
 
 const ready = load();
@@ -159,7 +172,15 @@ const handlers = {
     return result;
   },
 
+  /** The editor was used: load completion in the background. */
+  warmUp() {
+    loadCompletion().catch((error) => console.warn("Jedi is not available", error));
+  },
+
+  /** Completions at the cursor, or null while completion is loading. */
   complete({ code, line, column }) {
+    if (!completionLoading) loadCompletion().catch(() => {});
+    if (!pyodide.globals.has("completion")) return null;
     const module = pyodide.globals.get("completion");
     try {
       return toJs(module.complete(code, line, column));

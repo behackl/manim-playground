@@ -18,8 +18,9 @@ submodules; the app's build artifacts come from them.
 1. Build the manim-text Pyodide wheel in the manim-text checkout (see its
    README, "Building"); it lands in `dist-pyodide/`.
 2. `pnpm build:artifacts` builds the WASM player into `src/player/` and
-   manim's Python source into `public/`, and copies the wheel and the Inter
-   fonts to `public/`.
+   manim's Python source into `public/`, copies the wheel and the Inter fonts
+   to `public/`, and downloads manim's pure-Python dependencies that Pyodide
+   doesn't ship (pinned in `scripts/wheels.txt`) into `public/wheels/`.
 
 Needs cargo with the `wasm32-unknown-unknown` target, the `wasm-bindgen` CLI
 at the version in manim's `native/Cargo.lock`, `zip`, and `curl`.

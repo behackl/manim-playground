@@ -6,5 +6,6 @@ src/player/
 public/artifacts.json
 public/manim_text-*.whl
 public/fonts/
+public/wheels/
 .DS_Store
 test-results/

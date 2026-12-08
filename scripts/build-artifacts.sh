@@ -4,13 +4,15 @@
 #                   bundled by Vite
 #   public/manim-src.zip   manim's Python source and the browser helpers (web/py/)
 #   public/manim_text-*.whl, public/fonts/   the manim-text wheel and Inter
-#   public/artifacts.json  the wheel's file name, for the page
+#   public/wheels/  manim's pure-Python dependencies that Pyodide doesn't ship
+#                   (pinned in scripts/wheels.txt), so the page needn't ask PyPI
+#   public/artifacts.json  the wheels' file names, for the page
 #
 # MANIM_DIR and MANIM_TEXT_DIR default to the submodules under vendor/;
 # point them at a working tree to work on both repositories at once.
 # Build the manim-text wheel first, in that checkout (see its README).
 # Needs: cargo with the wasm32-unknown-unknown target, the wasm-bindgen CLI
-# at the version in native/Cargo.lock, zip, curl.
+# at the version in native/Cargo.lock, zip, curl, python3 with pip.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 manim=$(cd "${MANIM_DIR:-$root/vendor/manim}" && pwd)
@@ -43,7 +45,14 @@ rm -f "$out/manim-src.zip"
 echo "text: $wheel"
 rm -f "$out"/manim_text-*.whl
 cp "$wheel" "$out/"
-printf '{ "wheel": "%s" }\n' "$(basename "$wheel")" > "$out/artifacts.json"
+
+echo "python wheels: scripts/wheels.txt"
+rm -rf "$out/wheels"
+mkdir -p "$out/wheels"
+python3 -m pip download --quiet --only-binary=:all: --no-deps --python-version 3.14 --platform any \
+    --dest "$out/wheels" -r "$root/scripts/wheels.txt"
+deps=$(cd "$out/wheels" && ls *.whl | sed 's/.*/"&"/' | paste -sd, -)
+printf '{ "wheel": "%s", "dependencies": [%s] }\n' "$(basename "$wheel")" "$deps" > "$out/artifacts.json"
 cp "$fonts/Inter-VariableFont_opsz,wght.ttf" "$out/fonts/Inter.ttf"
 cp "$fonts/Inter-Italic-VariableFont_opsz,wght.ttf" "$out/fonts/Inter-Italic.ttf"
 curl -fsSL https://raw.githubusercontent.com/rsms/inter/master/LICENSE.txt > "$out/fonts/Inter-LICENSE.txt"

@@ -82,6 +82,7 @@ export function startPython(status, progress = () => {}) {
   python.stop = () => {
     end();
     start();
+    warmed = false;
   };
   /** For good: the page goes away. Without it, Safari can keep a busy worker alive. */
   python.close = end;
@@ -89,6 +90,13 @@ export function startPython(status, progress = () => {}) {
   // Jedi in the worker; while a scene runs, the editor completes from manim's names.
   completion.jedi = async (code, line, column) =>
     running > 0 ? null : call("complete", { code, line, column });
+  // The editor was used: completion loads in the background (once per worker).
+  let warmed = false;
+  completion.warmUp = () => {
+    if (warmed) return;
+    warmed = true;
+    python.ready.then(() => call("warmUp")).catch(() => {});
+  };
 
   start();
   return python;

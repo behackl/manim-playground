@@ -9,7 +9,7 @@ import { tags as t } from "@lezer/highlight";
 // Completion: Jedi (web/py/completion.py, in the Python worker); manim's names
 // as a word list while the worker is busy; until Pyodide has loaded manim,
 // only Python's own. python.js fills these in.
-export const completion = { fromNames: () => null, jedi: null };
+export const completion = { fromNames: () => null, jedi: null, warmUp: () => {} };
 
 const KINDS = { function: "function", class: "class", module: "namespace",
                 instance: "variable", statement: "variable", param: "variable",
@@ -127,6 +127,8 @@ export function createEditor(parent, { doc, onChange, onRun }) {
   const extensions = [
     basicSetup, python(),
     EditorView.contentAttributes.of({ "aria-label": "Scene Python source" }),
+    // Completion loads on first use of the editor (python.worker.js).
+    EditorView.domEventHandlers({ focus: () => completion.warmUp(), keydown: () => completion.warmUp() }),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) onChange(update.state.doc.toString());
     }),

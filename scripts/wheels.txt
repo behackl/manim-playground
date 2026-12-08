@@ -1,0 +1,8 @@
+# manim's pure-Python dependencies that Pyodide doesn't ship (or ships too old:
+# cloup 4 needs click >= 8.5, Pyodide has 8.3). scripts/build-artifacts.sh
+# downloads them into public/wheels/; the page installs them from there.
+click==8.5.1
+cloup==4.1.0
+svgelements==1.9.6
+isosurfaces==0.1.2
+screeninfo==0.8.1
