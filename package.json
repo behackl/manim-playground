@@ -12,7 +12,8 @@
     "build:artifacts": "sh scripts/build-artifacts.sh",
     "test": "node --test tests/*.test.js",
     "test:examples": "node tests/examples.js",
-    "thumbnails": "node tests/examples.js --thumbnails"
+    "thumbnails": "node tests/examples.js --thumbnails",
+    "deploy": "sh scripts/deploy.sh"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

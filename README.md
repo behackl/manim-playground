@@ -75,3 +75,14 @@ Code from a link is shown but not run until you press Run: code in the
 playground can reach the page (`import js`). Gists come from GitHub's API,
 which allows 60 requests an hour per IP without a token; repository files come
 from `raw.githubusercontent.com`, which has no such limit.
+
+## Deploy
+
+```sh
+pnpm deploy          # build, then a dry run: what would change on the server
+pnpm deploy --go     # build and copy dist/ to behackl.dev/manim/web/
+```
+
+The server directory gets exactly `dist/`: files that aren't in it are
+deleted. `DEPLOY_TARGET` overrides the rsync target.
+
