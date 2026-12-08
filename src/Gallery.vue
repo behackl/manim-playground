@@ -1,8 +1,10 @@
 <script setup>
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
 import { parseGithubUrl, sourceLabel } from "./remote.js";
 
-// The scene picker: the user's scenes, a new scene, and the examples.
+// The scene picker. Its main view: ways to start (new, a file, GitHub), the
+// user's scenes, the examples. "Open from GitHub" is a second view in the same
+// dialog, not a dialog on top.
 defineProps({
   examples: { type: Array, required: true },
   scenes: { type: Array, required: true },
@@ -10,7 +12,37 @@ defineProps({
 });
 const emit = defineEmits(["new", "example", "open", "remove", "source", "file"]);
 
-// "Open .py": a scene from a file on this device.
+const dialog = ref(null);
+const view = ref("main"); // "main" or "github"
+
+function show() {
+  if (!dialog.value.open) dialog.value.showModal();
+}
+function close() {
+  dialog.value.close();
+}
+defineExpose({ show, close });
+
+function onClose() {
+  view.value = "main";
+  fileError.value = "";
+}
+// Escape in the GitHub view goes back; on the main view it closes.
+function onCancel(event) {
+  if (view.value !== "main") {
+    event.preventDefault();
+    showMain();
+  }
+}
+function closeOnBackdrop(e) {
+  if (e.target === dialog.value) close();
+}
+function pick(event, ...args) {
+  close();
+  emit(event, ...args);
+}
+
+// -- Open .py: a scene from a file on this device -----------------------------------
 const fileInput = ref(null);
 const fileError = ref("");
 async function openFile(event) {
@@ -23,17 +55,33 @@ async function openFile(event) {
   }
   fileError.value = "";
   const text = await file.text();
-  dialog.value.close();
+  close();
   emit("file", { name: file.name, text });
 }
 
-// "Open from GitHub": a pasted gist or file URL goes to its page.
+// -- Open from GitHub: a pasted gist or file URL goes to its page -------------------
 const link = ref("");
 const linkError = ref("");
+const linkInput = ref(null);
+const startTile = ref(null);
+
+async function showGithub(text = null) {
+  if (text !== null) link.value = text;
+  linkError.value = "";
+  view.value = "github";
+  await nextTick();
+  linkInput.value?.focus();
+  if (text === null) linkInput.value?.select();
+}
+async function showMain() {
+  view.value = "main";
+  await nextTick();
+  startTile.value?.focus();
+}
 function openLink() {
   const source = parseGithubUrl(link.value);
   if (!source) {
-    linkError.value = "Paste a gist (gist.github.com/…) or a file on GitHub (github.com/…/blob/…/scene.py).";
+    linkError.value = "That is not a gist or a file on GitHub. See the examples above.";
     return;
   }
   if (source.kind === "gh" && !/\.py$/i.test(source.path)) {
@@ -41,22 +89,17 @@ function openLink() {
     return;
   }
   linkError.value = "";
-  dialog.value.close();
+  close();
   emit("source", source);
 }
-
-const dialog = ref(null);
-defineExpose({
-  show: () => { if (!dialog.value.open) dialog.value.showModal(); },
-  close: () => dialog.value.close(),
-});
-
-function pick(event, ...args) {
-  dialog.value.close();
-  emit(event, ...args);
-}
-function closeOnBackdrop(e) {
-  if (e.target === dialog.value) dialog.value.close();
+// Pasting a GitHub URL while the main view is open (not into a field) goes to
+// the GitHub view with it filled in; opening it still takes a click.
+function onPaste(event) {
+  if (view.value !== "main" || event.target.closest?.("input, textarea")) return;
+  const text = event.clipboardData?.getData("text") ?? "";
+  if (!parseGithubUrl(text)) return;
+  event.preventDefault();
+  showGithub(text.trim());
 }
 
 const ago = (time) => {
@@ -71,12 +114,40 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
 </script>
 
 <template>
-  <dialog ref="dialog" class="gallery" aria-labelledby="gallery-heading" @click="closeOnBackdrop">
-    <div class="gallery-body">
+  <dialog ref="dialog" class="gallery" aria-labelledby="gallery-heading"
+          @click="closeOnBackdrop" @close="onClose" @cancel="onCancel" @paste="onPaste">
+    <div v-if="view === 'main'" class="gallery-body">
       <header class="gallery-head">
         <h2 id="gallery-heading">Scenes</h2>
-        <button type="button" class="icon" aria-label="Close" @click="dialog.close()">✕</button>
+        <button type="button" class="icon" aria-label="Close" @click="close">✕</button>
       </header>
+
+      <section aria-label="Start a scene">
+        <ul class="starts">
+          <li>
+            <button ref="startTile" type="button" class="start" data-start="new" @click="pick('new')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              <span><strong>New scene</strong><span class="hint">A circle that turns into a square.</span></span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="start" data-start="file" @click="fileInput.click()">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6m-3-3 3-3 3 3" /></svg>
+              <span><strong>Open .py</strong><span class="hint">A file on this device.</span></span>
+            </button>
+            <input ref="fileInput" type="file" accept=".py,text/x-python,text/plain" hidden @change="openFile">
+          </li>
+          <li>
+            <button type="button" class="start" data-start="github" @click="showGithub()">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 19c-4 1.3-4-2-6-2.5m12 5v-3.4a3 3 0 0 0-.8-2.3c2.7-.3 5.6-1.4 5.6-6a4.7 4.7 0 0 0-1.3-3.2 4.4 4.4 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6 0C6.6 2.3 5.6 2.6 5.6 2.6a4.4 4.4 0 0 0-.1 3.2 4.7 4.7 0 0 0-1.3 3.2c0 4.6 2.9 5.7 5.6 6a3 3 0 0 0-.8 2.3V22" />
+              </svg>
+              <span><strong>Open from GitHub</strong><span class="hint">A gist or a file in a repository.</span></span>
+            </button>
+          </li>
+        </ul>
+        <p v-if="fileError" class="link-error" role="alert">{{ fileError }}</p>
+      </section>
 
       <section v-if="scenes.length" aria-labelledby="yours-heading">
         <h3 id="yours-heading">Your scenes <span class="hint">saved in this browser</span></h3>
@@ -98,40 +169,9 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
         </ul>
       </section>
 
-      <section aria-labelledby="link-heading">
-        <h3 id="link-heading">Open from GitHub</h3>
-        <form class="link-form" @submit.prevent="openLink">
-          <input v-model="link" type="url" inputmode="url" spellcheck="false" autocomplete="off"
-                 placeholder="https://gist.github.com/… or https://github.com/…/blob/main/scene.py"
-                 aria-label="Gist or GitHub file URL" @input="linkError = ''">
-          <button type="submit" :disabled="!link.trim()">Open</button>
-        </form>
-        <p v-if="linkError" class="link-error" role="alert">{{ linkError }}</p>
-        <p v-if="fileError" class="link-error" role="alert">{{ fileError }}</p>
-      </section>
-
       <section aria-labelledby="examples-heading">
-        <h3 id="examples-heading">Start from</h3>
+        <h3 id="examples-heading">Examples</h3>
         <ul class="cards">
-          <li>
-            <button type="button" class="card new" data-example="new" @click="pick('new')">
-              <span class="thumb"><span class="plus" aria-hidden="true">+</span></span>
-              <strong>New scene</strong>
-              <span class="hint">A circle that turns into a square, to edit.</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="card new" data-example="file" @click="fileInput.click()">
-              <span class="thumb">
-                <svg class="plus" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6m-3-3 3-3 3 3" />
-                </svg>
-              </span>
-              <strong>Open .py</strong>
-              <span class="hint">A scene from a file on this device.</span>
-            </button>
-            <input ref="fileInput" type="file" accept=".py,text/x-python,text/plain" hidden @change="openFile">
-          </li>
           <li v-for="example in examples" :key="example.id">
             <button type="button" class="card" :data-example="example.id"
                     :data-interactive="example.interactive" :data-thumbnail-at="example.thumbnailAt"
@@ -146,6 +186,37 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
           </li>
         </ul>
       </section>
+    </div>
+
+    <div v-else class="gallery-body github-view">
+      <header class="gallery-head">
+        <button type="button" class="back" @click="showMain">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+          <h2 id="gallery-heading">Open from GitHub</h2>
+        </button>
+        <button type="button" class="icon" aria-label="Close" @click="close">✕</button>
+      </header>
+      <form class="link-form" @submit.prevent="openLink">
+        <input ref="linkInput" v-model="link" type="url" inputmode="url" spellcheck="false" autocomplete="off"
+               placeholder="Paste a link" aria-label="Gist or GitHub file URL"
+               aria-describedby="link-help" @input="linkError = ''">
+        <button type="submit" class="primary" :disabled="!link.trim()">Open</button>
+      </form>
+      <p v-if="linkError" class="link-error" role="alert">{{ linkError }}</p>
+      <div id="link-help" class="link-help">
+        <p>Links that work:</p>
+        <ul>
+          <li>a gist: <code>gist.github.com/<i>user</i>/<i>id</i></code>, also with <code>#file-<i>name</i>-py</code>
+            for one file</li>
+          <li>a file in a repository: <code>github.com/<i>owner</i>/<i>repo</i>/blob/<i>branch</i>/scene.py</code></li>
+          <li>the raw address of either (<code>gist.githubusercontent.com/…</code>,
+            <code>raw.githubusercontent.com/…</code>)</li>
+        </ul>
+        <p class="hint">
+          The code opens in the editor but runs only when you press Run: read it first, it runs with access to this
+          page. GitHub allows 60 gist requests an hour from your network; files in repositories have no such limit.
+        </p>
+      </div>
     </div>
   </dialog>
 </template>

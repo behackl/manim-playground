@@ -65,8 +65,6 @@ dialog.gallery::backdrop { background: var(--backdrop); backdrop-filter: blur(2p
 .card .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card .tag { position: absolute; left: 8px; top: 8px; padding: 1px 7px; border-radius: 100px; font: 10px/1.6 ui-monospace, monospace;
   background: color-mix(in srgb, var(--surface) 90%, transparent); color: var(--text); }
-.card.new .thumb { background: var(--editor); border-bottom: 1px dashed var(--line); }
-.card.new .plus { font-size: 34px; font-weight: 300; color: var(--accent); }
 .card:hover:not(:disabled) { border-color: var(--accent); background: var(--surface); }
 @media (max-width: 860px) {
   dialog.gallery { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; }
@@ -118,4 +116,38 @@ dialog.gallery::backdrop { background: var(--backdrop); backdrop-filter: blur(2p
   color: var(--faint); font-size: 12px; }
 button.link { border: 0; background: none; min-height: 0; padding: 0; color: var(--accent); cursor: pointer; }
 button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
-.card.new svg.plus { width: 34px; height: 34px; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* -- gallery: ways to start, and the GitHub view ----------------------------------- */
+.gallery-body > section + section { margin-top: 4px; }
+.starts { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.start { width: 100%; height: 100%; justify-content: flex-start; align-items: center; gap: 12px; padding: 11px 14px;
+  text-align: left; background: var(--surface); border-radius: 10px; }
+.start:hover:not(:disabled) { border-color: var(--accent); background: var(--surface); }
+.start > svg { flex: none; width: 22px; height: 22px; color: var(--accent); stroke-width: 1.6; }
+.start > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.start strong { font-size: 13px; }
+.start .hint { font-size: 11.5px; line-height: 1.35; }
+.gallery .back { border: 0; background: none; padding: 4px 6px 4px 0; gap: 4px; min-height: 0; }
+.gallery .back:hover:not(:disabled) { background: none; color: var(--accent); }
+.gallery .back svg { width: 20px; height: 20px; }
+.gallery .back h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.github-view .link-form { margin-top: 14px; }
+.github-view .link-form input { min-height: 40px; font-size: 14px; }
+.github-view .link-form .primary { min-width: 84px; }
+.link-help { margin-top: 18px; font-size: 13px; line-height: 1.5; }
+.link-help p { margin: 0 0 6px; }
+.link-help ul { margin: 0 0 14px; padding-left: 20px; list-style: disc; }
+.link-help li { margin: 3px 0; }
+.link-help code { font: 12px ui-monospace, monospace; padding: 1px 4px; border-radius: 4px; background: var(--raised);
+  overflow-wrap: anywhere; }
+.link-help code i { font-style: normal; color: var(--dim); }
+.link-help .hint { font-size: 12px; }
+dialog.gallery:has(.github-view) { width: min(640px, calc(100vw - 32px)); }
+/* Centred whatever its height (the GitHub view is shorter than the gallery). */
+dialog.gallery[open] { position: fixed; inset: 0; margin: auto; height: fit-content; }
+@media (max-width: 860px) {
+  .starts { grid-template-columns: 1fr; gap: 8px; }
+  .start { padding: 9px 12px; }
+  dialog.gallery:has(.github-view) { width: 100vw; }
+  dialog.gallery[open] { height: 100dvh; }
+}
