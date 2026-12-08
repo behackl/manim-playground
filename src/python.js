@@ -1,128 +1,77 @@
-import { loadPyodide, version } from "pyodide";
 import { completeFromList } from "@codemirror/autocomplete";
 import { completion } from "./editor.js";
 
-// Pyodide's own packages come from its CDN; manim, the browser helpers,
-// manim-text and the fonts from this site (scripts/build-artifacts.sh).
-const PYODIDE_CDN = `https://cdn.jsdelivr.net/pyodide/v${version}/full/`;
-const MATHJAX = "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg-full.js";
-const base = import.meta.env.BASE_URL;
+// The page's side of Python, which runs in a worker (python.worker.js). Every
+// call returns a promise; `stop()` terminates the worker (a scene that runs
+// too long, or forever) and starts a fresh one.
 
-async function fetchBytes(path) {
-  const response = await fetch(base + path);
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-  return new Uint8Array(await response.arrayBuffer());
+export class Stopped extends Error {
+  name = "Stopped";
 }
 
-// MathJax typesets MathTex/Tex (manim_web's install_math): SVG output with
-// the glyphs as paths (no font cache), \cssId for MathTex's parts, and
-// textmacros for $...$ inside Tex.
-function loadMathJax() {
-  window.MathJax = {
-    tex: { packages: { "[+]": ["html", "textmacros"] } },
-    svg: { fontCache: "none" },
-    startup: { typeset: false },
-  };
-  return new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = MATHJAX;
-    script.onload = () => window.MathJax.startup.promise.then(resolve, reject);
-    script.onerror = () => reject(new Error("Could not load MathJax."));
-    document.head.append(script);
-  });
-}
+/**
+ * Starts Python. `status(text)` gets progress messages while it loads (again
+ * after a stop). `await python.ready` before the first call.
+ */
+export function startPython(status) {
+  let worker, pending, nextId = 0, running = 0;
+  const python = { ready: null };
 
-/** Loads Python, manim and its browser helpers. `status` gets progress messages. */
-export async function loadPython(status) {
-  const mathJax = loadMathJax();
-  const artifacts = fetch(base + "artifacts.json").then((r) => r.json());
-  status("Loading Python (Pyodide)…");
-  const pyodide = await loadPyodide({ indexURL: PYODIDE_CDN });
-  await pyodide.loadPackage(["micropip", "numpy", "scipy", "pillow", "networkx", "pygments",
-    "rich", "decorator", "beautifulsoup4", "tqdm", "typing-extensions", "jedi"]);
-  status("Installing Manim’s Python dependencies…");
-  await pyodide.runPythonAsync(`
-import micropip
-await micropip.install(["click>=8.5", "cloup", "svgelements", "isosurfaces", "screeninfo"], reinstall=True)
-`);
-  status("Loading Manim…");
-  await mathJax;
-  window.manimTexToSvg = (tex, display) =>
-    window.MathJax.tex2svg(tex, { display: !!display }).querySelector("svg").outerHTML;
-  pyodide.unpackArchive((await fetchBytes("manim-src.zip")).buffer, "zip",
-                        { extractDir: "/home/pyodide/site" });
-  // Text: manim-text (Rust) as a Pyodide wheel, and Inter (OFL) to lay out with.
-  const { wheel } = await artifacts;
-  pyodide.FS.writeFile("/tmp/" + wheel, await fetchBytes(wheel));
-  for (const font of ["Inter.ttf", "Inter-Italic.ttf"]) {
-    pyodide.FS.writeFile("/tmp/" + font, await fetchBytes("fonts/" + font));
+  function start() {
+    worker = new Worker(new URL("./python.worker.js", import.meta.url), { type: "module" });
+    pending = new Map();
+    let loaded, failed;
+    python.ready = new Promise((resolve, reject) => { loaded = resolve; failed = reject; });
+    worker.onmessage = ({ data }) => {
+      if (data.type === "status") return status(data.text);
+      if (data.type === "failed") return failed(new Error(data.error));
+      if (data.type === "names") {
+        completion.fromNames = completeFromList(
+          data.names.map(([label, type]) => ({ label, type, boost: type === "class" ? 1 : 0 })));
+        return;
+      }
+      const call = pending.get(data.id);
+      if (!call) return;
+      if (data.type === "packet") return call.onPacket?.(data.bytes);
+      pending.delete(data.id);
+      if ("error" in data) call.reject(new Error(data.error));
+      else call.resolve(data.result);
+    };
+    worker.onerror = (event) => failed(new Error(event.message || "The Python worker failed to start."));
+    call("ready").then(loaded, failed);
   }
-  await pyodide.runPythonAsync(`
-import micropip
-await micropip.install("emfs:/tmp/${wheel}")
-`);
-  pyodide.runPython(`
-import sys; sys.path.insert(0, "/home/pyodide/site")
-import browser_shims; browser_shims.install()
-import tqdm; tqdm.tqdm.monitor_interval = 0
-import manim, manim_web
-browser_shims.install_text(["/tmp/Inter.ttf", "/tmp/Inter-Italic.ttf"])
-import js
-browser_shims.install_math(js.manimTexToSvg)
-`);
 
-  const names = pyodide.runPython(`
-import manim, inspect
-sorted(
-    (name, "class" if inspect.isclass(value) else "function" if callable(value) else "constant")
-    for name, value in vars(manim).items()
-    if not name.startswith("_") and not inspect.ismodule(value)
-)`).toJs();
-  completion.fromNames = completeFromList(
-    names.map(([label, type]) => ({ label, type, boost: type === "class" ? 1 : 0 })));
-  pyodide.runPython("import completion");
-  // Index manim in the background (about a second), then switch to Jedi.
-  setTimeout(() => {
+  function call(type, args = {}, onPacket = null) {
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject, onPacket });
+      worker.postMessage({ id, type, ...args });
+    });
+  }
+
+  /** Renders the last scene in `code`; `onPacket(bytes)` gets every frame's packet. */
+  python.run = async (code, options, onPacket) => {
+    running++;
     try {
-      const module = pyodide.globals.get("completion");
-      module.warm_up();
-      completion.jedi = (code, line, column) => {
-        const found = module.complete(code, line, column);
-        try { return found.toJs({ dict_converter: Object.fromEntries }); } finally { found.destroy(); }
-      };
-    } catch (error) {
-      console.warn("Jedi is not available; completing from manim's names", error);
+      return await call("run", { code, ...options }, onPacket);
+    } finally {
+      running--;
     }
-  }, 500);
+  };
+  python.startLive = () => call("startLive");
+  python.step = (dt, events) => call("step", { dt, events });
+  python.stopLive = () => call("stopLive");
+  python.stop = () => {
+    worker.terminate();
+    // Rejecting the pending run also counts it out of `running`.
+    for (const { reject } of pending.values()) reject(new Stopped("Stopped."));
+    start();
+  };
 
-  const toJs = (proxy) => {
-    try { return proxy.toJs({ dict_converter: Object.fromEntries }); } finally { proxy.destroy(); }
-  };
-  return {
-    /** Renders the last scene in `code`; every packet goes to `sink`. */
-    run(code, sink, { width, height, frameRate, checkpointEvery }) {
-      pyodide.globals.set("_code", code);
-      pyodide.globals.set("_sink", sink);
-      return toJs(pyodide.runPython(
-        `manim_web.run(_code, None, _sink, ${width}, ${height}, ${frameRate}, ${checkpointEvery})`));
-    },
-    /** Interactive mode for the scene of the last run. */
-    startLive(sink) {
-      pyodide.globals.set("_sink", sink);
-      const error = pyodide.runPython(`
-_live = manim_web.start_live()
-if isinstance(_live, manim_web.Live):
-    _live.renderer.sink = _sink
-None if isinstance(_live, manim_web.Live) else _live["error"]`);
-      if (error) throw new Error(error);
-      const live = pyodide.globals.get("_live");
-      return {
-        step(dt, events) {
-          const pyEvents = pyodide.toPy(events);
-          try { return toJs(live.step(dt, pyEvents)); } finally { pyEvents.destroy(); }
-        },
-        destroy: () => live.destroy(),
-      };
-    },
-  };
+  // Jedi in the worker; while a scene runs, the editor completes from manim's names.
+  completion.jedi = async (code, line, column) =>
+    running > 0 ? null : call("complete", { code, line, column });
+
+  start();
+  return python;
 }

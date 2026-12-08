@@ -1,0 +1,196 @@
+// Python (Pyodide) with manim, off the page's thread: a long or endless scene
+// leaves the page responsive, and Stop terminates this worker.
+//
+// Messages from the page: { id, type, ...arguments }; answers: { id, result }
+// or { id, error }. Unasked: { type: "status", text }, { type: "names", names }
+// (manim's names, for completion before Jedi), and { type: "packet", id, bytes }
+// for every frame of a run.
+import { loadPyodide, version } from "pyodide";
+
+const PYODIDE_CDN = `https://cdn.jsdelivr.net/pyodide/v${version}/full/`;
+const base = new URL(import.meta.env.BASE_URL, self.location.origin);
+const post = (message, transfer = []) => self.postMessage(message, transfer);
+const status = (text) => post({ type: "status", text });
+
+async function fetchBytes(path) {
+  const response = await fetch(new URL(path, base));
+  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+// MathJax typesets MathTex/Tex (manim_web's install_math), here without a DOM:
+// SVG output with the glyphs as paths (no font cache), \cssId for MathTex's
+// parts, textmacros for $...$ inside Tex.
+async function loadMathJax() {
+  const [{ mathjax }, { TeX }, { SVG }, { liteAdaptor }, { RegisterHTMLHandler }, { AllPackages }] =
+    await Promise.all([
+      import("mathjax-full/js/mathjax.js"),
+      import("mathjax-full/js/input/tex.js"),
+      import("mathjax-full/js/output/svg.js"),
+      import("mathjax-full/js/adaptors/liteAdaptor.js"),
+      import("mathjax-full/js/handlers/html.js"),
+      import("mathjax-full/js/input/tex/AllPackages.js"),
+    ]);
+  const adaptor = liteAdaptor();
+  RegisterHTMLHandler(adaptor);
+  const document = mathjax.document("", {
+    InputJax: new TeX({ packages: AllPackages }),
+    OutputJax: new SVG({ fontCache: "none" }),
+  });
+  // Python calls it as js.manimTexToSvg: `js` is this worker's global scope.
+  self.manimTexToSvg = (tex, display) =>
+    adaptor.innerHTML(document.convert(tex, { display: !!display }));
+}
+
+const toJs = (proxy) => {
+  try {
+    return proxy.toJs({ dict_converter: Object.fromEntries });
+  } finally {
+    proxy.destroy();
+  }
+};
+
+let pyodide;
+let live = null, liveFrame = null;
+
+async function load() {
+  // Everything that doesn't need Python starts at once.
+  const mathJax = loadMathJax();
+  const files = (async () => {
+    const { wheel } = await (await fetch(new URL("artifacts.json", base))).json();
+    const [zip, wheelBytes, ...fonts] = await Promise.all([
+      fetchBytes("manim-src.zip"), fetchBytes(wheel),
+      fetchBytes("fonts/Inter.ttf"), fetchBytes("fonts/Inter-Italic.ttf"),
+    ]);
+    return { zip, wheel, wheelBytes, fonts };
+  })();
+
+  status("Loading Python (Pyodide)…");
+  pyodide = await loadPyodide({ indexURL: PYODIDE_CDN });
+  await pyodide.loadPackage(["micropip", "numpy", "scipy", "pillow", "networkx", "pygments",
+    "rich", "decorator", "beautifulsoup4", "tqdm", "typing-extensions", "jedi"]);
+  status("Installing Manim’s Python dependencies…");
+  await pyodide.runPythonAsync(`
+import micropip
+await micropip.install(["click>=8.5", "cloup", "svgelements", "isosurfaces", "screeninfo"], reinstall=True)
+`);
+  status("Loading Manim…");
+  const { zip, wheel, wheelBytes, fonts } = await files;
+  pyodide.unpackArchive(zip.buffer, "zip", { extractDir: "/home/pyodide/site" });
+  // Text: manim-text (Rust) as a Pyodide wheel, and Inter (OFL) to lay out with.
+  pyodide.FS.writeFile("/tmp/" + wheel, wheelBytes);
+  pyodide.FS.writeFile("/tmp/Inter.ttf", fonts[0]);
+  pyodide.FS.writeFile("/tmp/Inter-Italic.ttf", fonts[1]);
+  await pyodide.runPythonAsync(`
+import micropip
+await micropip.install("emfs:/tmp/${wheel}")
+`);
+  await mathJax;
+  pyodide.runPython(`
+import sys; sys.path.insert(0, "/home/pyodide/site")
+import browser_shims; browser_shims.install()
+import tqdm; tqdm.tqdm.monitor_interval = 0
+import manim, manim_web
+browser_shims.install_text(["/tmp/Inter.ttf", "/tmp/Inter-Italic.ttf"])
+import js
+browser_shims.install_math(js.manimTexToSvg)
+`);
+  post({
+    type: "names",
+    names: pyodide.runPython(`
+import manim, inspect
+sorted(
+    (name, "class" if inspect.isclass(value) else "function" if callable(value) else "constant")
+    for name, value in vars(manim).items()
+    if not name.startswith("_") and not inspect.ismodule(value)
+)`).toJs(),
+  });
+  pyodide.runPython("import completion");
+  // Index manim for Jedi (about a second) after the page has its first run.
+  setTimeout(() => {
+    try {
+      pyodide.runPython("completion.warm_up()");
+    } catch (error) {
+      console.warn("Jedi is not available", error);
+    }
+  }, 500);
+}
+
+const ready = load();
+
+const handlers = {
+  ready() {},
+
+  /** Renders the last scene in `code`; every packet goes to the page as it is made. */
+  run({ code, width, height, frameRate, checkpointEvery }, id) {
+    live?.destroy();
+    live = null;
+    pyodide.globals.set("_code", code);
+    pyodide.globals.set("_sink", (packet) => {
+      // Copied out of Python's memory (it is reused for the next packet), then moved.
+      const bytes = packet.toJs();
+      packet.destroy?.();
+      post({ type: "packet", id, bytes }, [bytes.buffer]);
+    });
+    return toJs(pyodide.runPython(
+      `manim_web.run(_code, None, _sink, ${width}, ${height}, ${frameRate}, ${checkpointEvery})`));
+  },
+
+  complete({ code, line, column }) {
+    const module = pyodide.globals.get("completion");
+    try {
+      return toJs(module.complete(code, line, column));
+    } finally {
+      module.destroy();
+    }
+  },
+
+  /** Interactive mode for the scene of the last run. */
+  startLive() {
+    live?.destroy();
+    live = null;
+    pyodide.globals.set("_sink", (packet) => {
+      liveFrame = packet.toJs();
+      packet.destroy?.();
+    });
+    const error = pyodide.runPython(`
+_live = manim_web.start_live()
+if isinstance(_live, manim_web.Live):
+    _live.renderer.sink = _sink
+None if isinstance(_live, manim_web.Live) else _live["error"]`);
+    if (error) throw new Error(error);
+    live = pyodide.globals.get("_live");
+  },
+
+  /** One frame of interactive mode: the input since the last, and the packet it drew. */
+  step({ dt, events }) {
+    if (!live) return { error: "Interactive mode is off." };
+    const started = performance.now();
+    const pyEvents = pyodide.toPy(events);
+    let step;
+    try {
+      step = toJs(live.step(dt, pyEvents));
+    } finally {
+      pyEvents.destroy();
+    }
+    const frame = liveFrame;
+    liveFrame = null;
+    return { error: step.error, frame, ms: performance.now() - started };
+  },
+
+  stopLive() {
+    live?.destroy();
+    live = null;
+  },
+};
+
+self.onmessage = async ({ data: { id, type, ...args } }) => {
+  try {
+    await ready;
+    const result = handlers[type](args, id);
+    post({ id, result }, result?.frame ? [result.frame.buffer] : []);
+  } catch (error) {
+    post({ id, error: String(error?.message ?? error) });
+  }
+};
+ready.catch((error) => post({ type: "failed", error: String(error?.message ?? error) }));

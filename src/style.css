@@ -79,3 +79,6 @@ dialog.gallery::backdrop { background: #2a24214d; backdrop-filter: blur(2px); }
   .gallery-body { padding: 12px 14px calc(20px + env(safe-area-inset-bottom)); }
   .cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 }
+
+/* Stop replaces Run while a scene builds. */
+.primary.stop, .primary.stop:hover:not(:disabled) { background: var(--logo-coral); border-color: var(--logo-coral); color: #2b1510; }

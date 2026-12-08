@@ -5,9 +5,9 @@ import { indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { python, pythonLanguage } from "@codemirror/lang-python";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 
-// Completion: Jedi (web/py/completion.py) once it is warm; manim's names as a
-// word list before that; until Pyodide has loaded manim, only Python's own.
-// python.js fills these in.
+// Completion: Jedi (web/py/completion.py, in the Python worker); manim's names
+// as a word list while the worker is busy; until Pyodide has loaded manim,
+// only Python's own. python.js fills these in.
 export const completion = { fromNames: () => null, jedi: null };
 
 const KINDS = { function: "function", class: "class", module: "namespace",
@@ -22,16 +22,16 @@ async function complete(context) {
   if (!context.explicit && !afterDot && (!word || word.to - word.from < 2)) return null;
   const pos = context.pos, line = context.state.doc.lineAt(pos);
   const code = context.state.doc.toString();
-  // Python's completion blocks this thread: let a few keystrokes pass first.
-  await new Promise((r) => setTimeout(r, 60));
+  // Wait out a burst of keystrokes before asking the worker.
+  await new Promise((r) => setTimeout(r, 40));
   if (context.aborted) return null;
   let found;
   try {
-    found = completion.jedi(code, line.number, pos - line.from);
+    found = await completion.jedi(code, line.number, pos - line.from);
   } catch (error) {
     console.warn("completion failed", error);
-    return completion.fromNames(context);
   }
+  if (!found) return completion.fromNames(context); // busy running a scene, or failed
   if (context.aborted) return null;
   return {
     from: word ? word.from : pos,

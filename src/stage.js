@@ -22,6 +22,7 @@ export async function createStage(canvas, python, { onError }) {
     live: false,
     building: false,
     exporting: false,
+    liveFrames: 0, // drawn in interactive mode, for measuring
     canSeek: false,
     info: "",
   });
@@ -73,7 +74,7 @@ export async function createStage(canvas, python, { onError }) {
 
   function fail(error) {
     setPlaying(false);
-    onError(String(error));
+    onError(error?.name === "Stopped" ? "Stopped" : String(error));
   }
 
   function seek(seconds) {
@@ -100,7 +101,8 @@ export async function createStage(canvas, python, { onError }) {
   // -- interactive mode ---------------------------------------------------------
   // The last run's scene keeps running: every animation frame, the canvas's
   // input goes to Python, which draws one packet.
-  let live = null, liveEvents = [], liveFrame = null, liveLast = 0, liveTimes = [];
+  // Python runs in a worker: a step is a round trip, at most one at a time.
+  let live = false, liveEvents = [], liveLast = 0, liveTimes = [], stepping = false;
   let liveStarting = false;
 
   function point(e) {
@@ -146,12 +148,9 @@ export async function createStage(canvas, python, { onError }) {
     setPlaying(false);
     state.canSeek = false;
     try {
-      const started = python.startLive((packet) => {
-        liveFrame = packet.toJs();
-        packet.destroy?.();
-      });
+      await python.startLive();
       await exclusive(resetPlayer);
-      live = started;
+      live = true;
       state.live = true;
       liveEvents = []; liveLast = performance.now(); liveTimes = [];
       canvas.focus({ preventScroll: true });
@@ -165,39 +164,46 @@ export async function createStage(canvas, python, { onError }) {
   }
 
   function stopLive() {
-    live?.destroy();
-    live = null;
+    if (live) python.stopLive().catch(() => {});
+    live = false;
     state.live = false;
     updateSeek();
     wanted = state.position;
     shown = -1; // the live player belongs to a different stream
   }
 
-  // -- the frame loop -----------------------------------------------------------
-  async function tick(now) {
-    if (live) {
-      const dt = Math.min((now - liveLast) / 1000, 0.1);
-      liveLast = now;
-      const events = liveEvents;
-      liveEvents = [];
-      const t0 = performance.now();
-      const step = live.step(dt, events);
-      const pyMs = performance.now() - t0;
+  async function liveStep(now) {
+    stepping = true;
+    const dt = Math.min((now - liveLast) / 1000, 0.1);
+    liveLast = now;
+    const events = liveEvents;
+    liveEvents = [];
+    try {
+      const step = await python.step(dt, events);
+      if (!live) return;
       if (step.error) {
         fail(step.error);
         stopLive();
-      } else if (liveFrame) {
-        const frame = liveFrame;
-        liveFrame = null;
-        try {
-          await exclusive(() => { consumedPacket = true; player.render(frame); });
-        } catch (error) { fail(error); }
-        liveTimes.push(pyMs);
+      } else if (step.frame) {
+        await exclusive(() => { consumedPacket = true; player.render(step.frame); });
+        state.liveFrames++;
+        liveTimes.push(step.ms);
         if (liveTimes.length > 30) liveTimes.shift();
         const avg = liveTimes.reduce((a, b) => a + b, 0) / liveTimes.length;
         state.info = `${scene} · interactive · Python ${avg.toFixed(1)} ms/frame · ` +
-          `${frame.length.toLocaleString()} B/frame`;
+          `${step.frame.length.toLocaleString()} B/frame`;
       }
+    } catch (error) {
+      if (live) { fail(error); stopLive(); }
+    } finally {
+      stepping = false;
+    }
+  }
+
+  // -- the frame loop -----------------------------------------------------------
+  async function tick(now) {
+    if (live) {
+      if (!stepping) liveStep(now);
     } else if (!state.building && !liveStarting && spans.length && (state.playing || wanted !== null)) {
       let time = wanted;
       wanted = null;
@@ -235,17 +241,12 @@ export async function createStage(canvas, python, { onError }) {
     wanted = null;
     setPlaying(false);
     state.canSeek = false;
-    await new Promise((r) => setTimeout(r, 20)); // let the status paint
     const collected = [];
-    const sink = (packet) => {
-      // Copied out of Python's memory: it is reused for the next packet.
-      collected.push(packet.toJs());
-      packet.destroy?.();
-    };
     const started = performance.now();
     try {
       const checkpoint = typeof player.reset_stream === "function" ? 60 : 0;
-      const result = python.run(code, sink, { ...SIZE, checkpointEvery: checkpoint });
+      const result = await python.run(code, { ...SIZE, checkpointEvery: checkpoint },
+                                      (bytes) => collected.push(bytes));
       if (result.error) {
         fail(result.error);
         return null;

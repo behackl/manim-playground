@@ -35,7 +35,7 @@ page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 
 const idle = () => page.waitForFunction(
-  () => !document.getElementById("run").disabled, null, { timeout: 180_000 });
+  () => document.getElementById("run")?.disabled === false, null, { timeout: 180_000 });
 
 // A 480×270 WebP of a PNG screenshot, scaled in the page.
 const toWebp = (png) => page.evaluate(async (base64) => {
@@ -52,8 +52,12 @@ await idle();
 await page.click(".scene-switch");
 const ids = await page.$$eval(".card[data-example]", (cards) =>
   cards.map((c) => c.dataset.example).filter((id) => id !== "new"));
-const examples = await page.evaluate(async () =>
-  (await import(`${location.pathname}src/examples/index.js`)).EXAMPLES);
+const examples = await page.$$eval(".card[data-example]", (cards) => cards.map((card) => ({
+  id: card.dataset.example,
+  interactive: card.dataset.interactive === "true",
+  thumbnailAt: card.dataset.thumbnailAt ? Number(card.dataset.thumbnailAt) : undefined,
+})));
+await page.keyboard.press("Escape");
 
 // Thumbnails: a still near the end of a scene (or at its thumbnailAt), and
 // for interactive scenes, the state after a few drags and clicks.

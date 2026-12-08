@@ -72,7 +72,9 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
             </button>
           </li>
           <li v-for="example in examples" :key="example.id">
-            <button type="button" class="card" :data-example="example.id" @click="pick('example', example.id)">
+            <button type="button" class="card" :data-example="example.id"
+                    :data-interactive="example.interactive" :data-thumbnail-at="example.thumbnailAt"
+                    @click="pick('example', example.id)">
               <span class="thumb">
                 <img v-if="example.thumbnail" :src="example.thumbnail" alt="" loading="lazy">
                 <span class="tag">{{ example.tag }}</span>

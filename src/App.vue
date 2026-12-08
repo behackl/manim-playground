@@ -3,7 +3,7 @@ import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { EXAMPLES, STARTER, exampleById } from "./examples/index.js";
 import { useScenes } from "./scenes.js";
 import { createEditor } from "./editor.js";
-import { loadPython } from "./python.js";
+import { Stopped, startPython } from "./python.js";
 import { SIZE, createStage } from "./stage.js";
 import { encodeVideo, videoFormat } from "./video.js";
 import { colorScheme, setTheme, themeChoice } from "./theme.js";
@@ -112,6 +112,8 @@ const stage = shallowRef(null);
 const ready = ref(false);
 const playback = computed(() => stage.value?.state);
 const busy = computed(() => !ready.value || playback.value?.building || playback.value?.exporting);
+let python = null;
+const restarting = ref(false);
 
 // -- video ------------------------------------------------------------------------
 // The last run, frame by frame, encoded in the browser (video.js).
@@ -145,10 +147,28 @@ async function run({ interactive = false } = {}) {
   setStatus("building", "Building scene…", "Building scene.");
   const source = code.value;
   const scene = await stage.value.run(source, { interactive });
+  if (restarting.value) return;
   if (scene) {
     shownSource.value = source;
     sceneName.value = scene;
     setStatus("ready", playback.value.info, `${scene} built.`);
+  }
+}
+/** Stops a scene that is building: the Python worker goes, a fresh one loads. */
+async function stop() {
+  if (!playback.value?.building) return;
+  restarting.value = true;
+  const started = performance.now();
+  python.stop();
+  try {
+    await python.ready;
+    setStatus("ready", `Stopped · Python restarted in ${((performance.now() - started) / 1000).toFixed(1)} s`,
+              "Stopped. Python restarted.");
+  } catch (error) {
+    setStatus("error", "Could not restart Python.", "Could not restart Python.");
+    log.value = String(error);
+  } finally {
+    restarting.value = false;
   }
 }
 watch(() => playback.value?.info, (info) => {
@@ -173,19 +193,23 @@ onMounted(async () => {
     return;
   }
   const started = performance.now();
-  let python;
+  // Python loads in its worker while the player starts here.
+  python = startPython((text) => setStatus("loading", text));
   try {
-    python = await loadPython((text) => setStatus("loading", text));
+    stage.value = await createStage(canvas.value, python, {
+      // A stopped run's error is not one: stop() reports it.
+      onError: (message) => { if (!message.includes(Stopped.name)) showError(message); },
+    });
+    if (import.meta.env.DEV) window.__stage = stage.value;
   } catch (error) {
-    setStatus("error", "Could not load the Python runtime.", "Could not load the Python runtime.");
+    setStatus("error", "Could not start the WebGPU renderer.", "Could not start the WebGPU renderer.");
     log.value = String(error);
     return;
   }
   try {
-    stage.value = await createStage(canvas.value, python, { onError: showError });
-    if (import.meta.env.DEV) window.__stage = stage.value;
+    await python.ready;
   } catch (error) {
-    setStatus("error", "Could not start the WebGPU renderer.", "Could not start the WebGPU renderer.");
+    setStatus("error", "Could not load the Python runtime.", "Could not load the Python runtime.");
     log.value = String(error);
     return;
   }
@@ -252,10 +276,15 @@ onMounted(async () => {
     <section class="panel code" aria-labelledby="editor-heading">
       <div class="panel-head">
         <div class="panel-label"><h2 id="editor-heading">Code</h2></div>
-        <button id="run" type="button" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter"
+        <button v-if="playback?.building || restarting" id="stop" type="button" class="primary stop"
+                :disabled="restarting" @click="stop">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="play-icon" x="7" y="7" width="10" height="10" rx="1" /></svg>
+          {{ restarting ? "Restarting…" : "Stop" }}
+        </button>
+        <button v-else id="run" type="button" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter"
                 :disabled="busy" @click="run()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="M8 5v14l11-7z" /></svg>
-          {{ playback?.building ? "Building…" : "Run" }}
+          Run
         </button>
       </div>
       <div id="editor" ref="editorEl"></div>
