@@ -468,7 +468,7 @@ addEventListener("popstate", onAddressChange);
                 aria-keyshortcuts="Control+O Meta+O"
                 aria-haspopup="dialog" @click="gallery.show()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" /></svg>
-          <span>Scenes</span>
+          <span class="wide">Open Scene</span><span class="narrow">Open</span>
           <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
         </button>
         <button id="new" type="button" :title="`New scene (${modKey}⇧N)`"
@@ -476,16 +476,6 @@ addEventListener("popstate", onAddressChange);
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           <span>New</span>
         </button>
-        <div v-if="example" class="menu">
-          <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
-                  :aria-expanded="openMenu === 'scene'" @click="toggleMenu('scene')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
-          </button>
-          <div v-if="openMenu === 'scene'" class="menu-items" role="menu">
-            <button type="button" role="menuitem" :disabled="!changedFromExample"
-                    @click="restoreExample">Restore the original example</button>
-          </div>
-        </div>
       </nav>
       <div class="top-tools">
         <button id="theme" type="button" class="icon theme" :title="themeLabel" :aria-label="themeLabel"
@@ -504,23 +494,37 @@ addEventListener("popstate", onAddressChange);
       </div>
     </div>
   </header>
+  <div class="scene-bar">
+    <form v-if="renaming" class="rename" @submit.prevent="finishRename(true)">
+      <input ref="nameInput" v-model="nameDraft" maxlength="80" aria-label="Scene name"
+             :placeholder="scene?.name" @blur="finishRename(true)"
+             @keydown.escape.prevent="finishRename(false)">
+    </form>
+    <button v-else type="button" class="scene-title" title="Rename this scene" @click="startRename">
+      <h2 class="scene-name">{{ displayName(scene) }}</h2>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" /></svg>
+    </button>
+    <span class="scene-meta">
+      <template v-if="example">from the example {{ example.title }}<span class="dot">·</span></template>
+      <template v-else-if="origin">from <a :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><span class="dot">·</span></template>
+      <template v-if="scene?.title && scene.title !== scene.name">class <code>{{ scene.name }}</code><span class="dot">·</span></template>
+      <span aria-live="polite">{{ draftNote }}</span>
+    </span>
+    <div v-if="example" class="menu">
+      <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
+              :aria-expanded="openMenu === 'scene'" @click="toggleMenu('scene')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
+      </button>
+      <div v-if="openMenu === 'scene'" class="menu-items" role="menu">
+        <button type="button" role="menuitem" :disabled="!changedFromExample"
+                @click="restoreExample">Restore the original example</button>
+      </div>
+    </div>
+  </div>
   <main>
     <section class="panel code" aria-labelledby="editor-heading">
       <div class="panel-head">
-        <div class="panel-label code-label">
-          <h2 id="editor-heading">Code</h2>
-          <span class="sep" aria-hidden="true">·</span>
-          <form v-if="renaming" class="rename" @submit.prevent="finishRename(true)">
-            <input ref="nameInput" v-model="nameDraft" maxlength="80" aria-label="Scene name"
-                   :placeholder="scene?.name" @blur="finishRename(true)"
-                   @keydown.escape.prevent="finishRename(false)">
-          </form>
-          <button v-else type="button" class="scene-title" :title="`Rename this scene`" @click="startRename">
-            <span class="scene-name">{{ displayName(scene) }}</span>
-            <span v-if="!scene?.title" class="hint">from the class</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" /></svg>
-          </button>
-        </div>
+        <div class="panel-label"><h2 id="editor-heading">Code</h2></div>
         <button v-if="canStop || restarting" id="stop" type="button" class="primary stop"
                 :disabled="restarting" @click="stop">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="play-icon" x="7" y="7" width="10" height="10" rx="1" /></svg>
@@ -575,8 +579,7 @@ addEventListener("popstate", onAddressChange);
       </div>
       <div id="editor" ref="editorEl" v-show="!remote || remote.state === 'ready'"></div>
       <div class="editor-foot">
-        <span id="draft-note" aria-live="polite">{{ draftNote }}</span>
-        <span class="shortcut"><kbd>{{ runKey }}</kbd> run</span>
+        <span class="shortcut"><kbd>{{ runKey }}</kbd> run<span class="dot">·</span><kbd>{{ modKey }}O</kbd> open<span class="dot">·</span><kbd>{{ modKey }}⇧N</kbd> new</span>
       </div>
     </section>
     <section class="panel scene" aria-labelledby="preview-heading">
