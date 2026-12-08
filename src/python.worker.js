@@ -10,7 +10,10 @@ import { loadPyodide, version } from "pyodide";
 const PYODIDE_CDN = `https://cdn.jsdelivr.net/pyodide/v${version}/full/`;
 const base = new URL(import.meta.env.BASE_URL, self.location.origin);
 const post = (message, transfer = []) => self.postMessage(message, transfer);
-const status = (text) => post({ type: "status", text });
+// Timings of the loading steps, for the browser console (debugging slow loads).
+const t0 = performance.now();
+const mark = (what) => console.info(`[python] ${what}: ${((performance.now() - t0) / 1000).toFixed(2)} s`);
+const status = (text) => { mark(text); post({ type: "status", text }); };
 
 async function fetchBytes(path) {
   const response = await fetch(new URL(path, base));
@@ -55,7 +58,7 @@ let live = null, liveFrame = null;
 
 async function load() {
   // Everything that doesn't need Python starts at once.
-  const mathJax = loadMathJax();
+  const mathJax = loadMathJax().then(() => mark("MathJax loaded"));
   const files = (async () => {
     const { wheel } = await (await fetch(new URL("artifacts.json", base))).json();
     const [zip, wheelBytes, ...fonts] = await Promise.all([
@@ -67,8 +70,10 @@ async function load() {
 
   status("Loading Python (Pyodide)…");
   pyodide = await loadPyodide({ indexURL: PYODIDE_CDN });
+  mark("Pyodide started");
   await pyodide.loadPackage(["micropip", "numpy", "scipy", "pillow", "networkx", "pygments",
     "rich", "decorator", "beautifulsoup4", "tqdm", "typing-extensions", "jedi"]);
+  mark("packages loaded");
   status("Installing Manim’s Python dependencies…");
   await pyodide.runPythonAsync(`
 import micropip
@@ -76,6 +81,7 @@ await micropip.install(["click>=8.5", "cloup", "svgelements", "isosurfaces", "sc
 `);
   status("Loading Manim…");
   const { zip, wheel, wheelBytes, fonts } = await files;
+  mark("files fetched");
   pyodide.unpackArchive(zip.buffer, "zip", { extractDir: "/home/pyodide/site" });
   // Text: manim-text (Rust) as a Pyodide wheel, and Inter (OFL) to lay out with.
   pyodide.FS.writeFile("/tmp/" + wheel, wheelBytes);
@@ -85,7 +91,9 @@ await micropip.install(["click>=8.5", "cloup", "svgelements", "isosurfaces", "sc
 import micropip
 await micropip.install("emfs:/tmp/${wheel}")
 `);
+  mark("manim-text installed");
   await mathJax;
+  mark("MathJax ready");
   pyodide.runPython(`
 import sys; sys.path.insert(0, "/home/pyodide/site")
 import browser_shims; browser_shims.install()
@@ -106,6 +114,7 @@ sorted(
 )`).toJs(),
   });
   pyodide.runPython("import completion");
+  mark("manim imported");
   // Index manim for Jedi (about a second) after the page has its first run.
   setTimeout(() => {
     try {
