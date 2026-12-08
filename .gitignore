@@ -1,0 +1,8 @@
+node_modules/
+dist/
+# Built by scripts/build-artifacts.sh from the submodules.
+public/manim-src.zip
+public/pkg/
+public/manim_text-*.whl
+public/fonts/
+.DS_Store

@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+/* Theme tokens come in step 3; Manim's logo colors for now. */
+@theme {
+  --color-sage: #81b29a;
+  --color-navy: #454866;
+  --color-coral: #e07a5f;
+}
