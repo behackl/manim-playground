@@ -1,11 +1,12 @@
 <script setup>
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
-import { DEFAULT_EXAMPLE, EXAMPLES, fileName, isInteractive } from "./examples/index.js";
-import { loadDrafts, saveDrafts } from "./drafts.js";
+import { EXAMPLES, STARTER, exampleById } from "./examples/index.js";
+import { useScenes } from "./scenes.js";
 import { createEditor } from "./editor.js";
 import { loadPython } from "./python.js";
 import { createStage } from "./stage.js";
 import { colorScheme, setTheme, themeChoice } from "./theme.js";
+import Gallery from "./Gallery.vue";
 import Timeline from "./Timeline.vue";
 
 defineProps({ source: { type: String, default: "examples" } });
@@ -29,56 +30,78 @@ function showError(message) {
   console.error(message);
 }
 
-// -- editor and drafts ------------------------------------------------------------
-const saved = loadDrafts(EXAMPLES, DEFAULT_EXAMPLE);
-const selected = ref(saved.selected);
-const code = ref(saved.drafts[selected.value] ?? EXAMPLES[selected.value]);
-const canSave = ref(true);
+// -- scenes and the editor -------------------------------------------------------
+// The editor shows one of the user's scenes (scenes.js). A first visit gets a
+// new scene from the starter; New and the examples add scenes.
+const scenes = useScenes(EXAMPLES);
+if (!scenes.current()) scenes.add(STARTER);
+const code = ref(scenes.current().code);
 const shownSource = ref(null);
 const sceneName = ref("");
+const gallery = ref(null);
+const menuOpen = ref(false);
 let editor = null;
 
-const isDraft = computed(() => code.value !== EXAMPLES[selected.value]);
-const draftNote = computed(() => !isDraft.value ? "Unmodified example"
-  : canSave.value ? "Draft saved on this device" : "Draft not saved on this device");
+const scene = computed(() => scenes.store.list.find((s) => s.id === scenes.store.current));
+const example = computed(() => exampleById(scene.value?.example));
+const changedFromExample = computed(() => example.value && code.value !== example.value.source);
+const draftNote = computed(() => scenes.state.saved ? "Saved in this browser" : "Not saved: storage is full or off");
 const previewName = computed(() => shownSource.value === null ? "No render yet"
   : shownSource.value === code.value ? (sceneName.value || "Current source")
   : "Source changed · run to update");
+const THEMES = { system: "System theme", light: "Light theme", dark: "Dark theme" };
+const NEXT_THEME = { system: "light", light: "dark", dark: "system" };
+const themeLabel = computed(() =>
+  `${THEMES[themeChoice.value]} · switch to ${THEMES[NEXT_THEME[themeChoice.value]].toLowerCase()}`);
+const cycleTheme = () => setTheme(NEXT_THEME[themeChoice.value]);
 const runKey = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ ↵" : "Ctrl ↵";
 
-function remember() {
-  saved.selected = selected.value;
-  canSave.value = saveDrafts(saved);
-}
 function onEdit(text) {
   code.value = text;
-  if (text === EXAMPLES[selected.value]) delete saved.drafts[selected.value];
-  else saved.drafts[selected.value] = text;
-  remember();
+  scenes.update(text);
 }
-function loadExample(name) {
-  selected.value = name;
-  code.value = saved.drafts[name] ?? EXAMPLES[name];
-  editor.load(code.value);
-  remember();
+function show(opened, { interactive = false } = {}) {
+  code.value = opened.code;
+  editor.load(opened.code);
+  menuOpen.value = false;
+  run({ interactive });
 }
-function chooseExample(name) {
-  loadExample(name);
-  run({ interactive: isInteractive(name) && !Object.hasOwn(saved.drafts, name) });
+function newScene() {
+  show(scenes.add(STARTER));
+  editor.focus();
 }
-function restore() {
-  if (!confirm("Discard the saved draft and restore this example?")) return;
-  delete saved.drafts[selected.value];
-  loadExample(selected.value);
+function openExample(id) {
+  const chosen = exampleById(id);
+  show(scenes.add(chosen.source, chosen.id), { interactive: chosen.interactive });
+}
+function openScene(id) {
+  if (id !== scenes.store.current) show(scenes.open(id));
+}
+function removeScene(id) {
+  const wasCurrent = id === scenes.store.current;
+  scenes.remove(id);
+  if (!wasCurrent) return;
+  show(scenes.current() ?? scenes.add(STARTER));
+}
+function restoreExample() {
+  menuOpen.value = false;
+  if (!confirm(`Replace this scene with the original “${example.value.title}”?`)) return;
+  editor.load(example.value.source);
+  onEdit(example.value.source);
   editor.focus();
 }
 function download() {
+  menuOpen.value = false;
   const url = URL.createObjectURL(new Blob([code.value], { type: "text/x-python;charset=utf-8" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: fileName(selected.value) });
+  const name = scene.value.name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase() + ".py";
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function closeMenu(e) {
+  if (!e.target.closest(".menu")) menuOpen.value = false;
 }
 
 // -- running ----------------------------------------------------------------------
@@ -113,7 +136,7 @@ onMounted(async () => {
   editor = createEditor(editorEl.value, {
     doc: code.value, dark: colorScheme.value === "dark", onChange: onEdit, onRun: () => run(),
   });
-  remember();
+  document.addEventListener("click", closeMenu);
   if (!navigator.gpu) {
     setStatus("error", "WebGPU is unavailable. Try a recent Chrome or Edge.",
               "WebGPU is unavailable. Try a recent Chrome or Edge.");
@@ -137,7 +160,7 @@ onMounted(async () => {
   }
   ready.value = true;
   setStatus("ready", `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · press Run`);
-  run({ interactive: isInteractive(selected.value) && !Object.hasOwn(saved.drafts, selected.value) });
+  run();
 });
 </script>
 
@@ -156,13 +179,19 @@ onMounted(async () => {
       </div>
       <div class="top-tools">
         <div class="stack" aria-label="Technology"><span>WebGPU</span><span>Pyodide</span></div>
-        <label class="sr-only" for="theme">Color theme</label>
-        <select id="theme" title="Color theme" :value="themeChoice"
-                @change="setTheme($event.target.value)">
-          <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
+        <button id="theme" type="button" class="icon theme" :title="themeLabel" :aria-label="themeLabel"
+                @click="cycleTheme">
+          <svg v-if="themeChoice === 'light'" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+          </svg>
+          <svg v-else-if="themeChoice === 'dark'" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />
+          </svg>
+          <svg v-else viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8m-4-4v4" />
+          </svg>
+        </button>
       </div>
     </div>
   </header>
@@ -170,40 +199,47 @@ onMounted(async () => {
     <section class="panel code" aria-labelledby="editor-heading">
       <div class="panel-head">
         <div class="panel-label">
-          <span class="panel-count" aria-hidden="true">01</span>
-          <h2 id="editor-heading">Scene editor</h2>
+          <button type="button" class="scene-switch" title="Your scenes and the examples"
+                  aria-haspopup="dialog" @click="gallery.show()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" /></svg>
+            <span class="sr-only">Scenes:</span>
+            <h2 id="editor-heading">{{ scene?.name ?? "Untitled" }}</h2>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+          </button>
         </div>
-        <button id="run" type="button" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter"
-                :disabled="busy" @click="run()">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="M8 5v14l11-7z" /></svg>
-          {{ playback?.building ? "Building…" : "Run scene" }}
-        </button>
-      </div>
-      <div class="bar editor-tools">
-        <label class="sr-only" for="examples">Example scene</label>
-        <select id="examples" :value="selected" :disabled="busy"
-                @change="chooseExample($event.target.value)">
-          <option v-for="name in Object.keys(EXAMPLES)" :key="name">{{ name }}</option>
-        </select>
-        <button id="restore" type="button" title="Restore this example’s original source"
-                :disabled="!isDraft" @click="restore">Reset</button>
-        <button id="download" type="button" title="Download current Python source" @click="download">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>
-          <span>.py</span>
-        </button>
+        <div class="head-tools">
+          <button id="new" type="button" title="New scene" @click="newScene">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            <span>New</span>
+          </button>
+          <div class="menu">
+            <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
+                    :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
+            </button>
+            <div v-if="menuOpen" class="menu-items" role="menu">
+              <button type="button" role="menuitem" @click="download">Download .py</button>
+              <button v-if="example" type="button" role="menuitem" :disabled="!changedFromExample"
+                      @click="restoreExample">Restore the original example</button>
+            </div>
+          </div>
+          <button id="run" type="button" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter"
+                  :disabled="busy" @click="run()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="M8 5v14l11-7z" /></svg>
+            {{ playback?.building ? "Building…" : "Run" }}
+          </button>
+        </div>
       </div>
       <div id="editor" ref="editorEl"></div>
       <div class="editor-foot">
         <span id="draft-note" aria-live="polite">{{ draftNote }}</span>
+        <button type="button" class="link" @click="gallery.show()">Examples</button>
         <span class="shortcut"><kbd>{{ runKey }}</kbd> run</span>
       </div>
     </section>
     <section class="panel scene" aria-labelledby="preview-heading">
       <div class="panel-head">
-        <div class="panel-label">
-          <span class="panel-count" aria-hidden="true">02</span>
-          <h2 id="preview-heading">Preview</h2>
-        </div>
+        <div class="panel-label"><h2 id="preview-heading">Preview</h2></div>
         <span id="preview-name">{{ previewName }}</span>
       </div>
       <div id="stage">
@@ -245,4 +281,6 @@ onMounted(async () => {
       <pre id="log" v-show="log" tabindex="0" aria-label="Render error details">{{ log }}</pre>
     </section>
   </main>
+  <Gallery ref="gallery" :examples="EXAMPLES" :scenes="scenes.store.list" :current="scenes.store.current"
+           @new="newScene" @example="openExample" @open="openScene" @remove="removeScene" />
 </template>

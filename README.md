@@ -44,12 +44,15 @@ pnpm build    # dist/, for /manim/web/
 ## Tests
 
 ```sh
-pnpm test              # unit tests (timeline)
+pnpm test              # unit tests (timeline, scenes)
 pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm dev
 ```
 
-`test:examples` takes the page's URL, an output directory for the
-screenshots, and parts of example names to run only those:
-`pnpm test:examples http://localhost:5173/manim/web/ test-results/examples Text`.
+`test:examples` takes `--url` (default the dev server), `--out` (default
+`test-results/examples`) and parts of example ids to run only those:
+`pnpm test:examples text equations`.
+
+`pnpm thumbnails` runs the same and writes the gallery's thumbnails to
+`src/examples/thumbnails/`; commit them when an example changes.
 
 Pages: `/` (examples), `/gist/#{id}[/{file}]`, `/gh/#{owner}/{repo}/{ref}/{path}`.
