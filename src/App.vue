@@ -1,10 +1,10 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { EXAMPLES, STARTER, exampleById } from "./examples/index.js";
 import {
   chooseFile, fetchGist, fetchRepoFile, parseGhHash, parseGistHash, sourceLabel, sourcePath, sourceUrl,
 } from "./remote.js";
-import { useScenes } from "./scenes.js";
+import { displayName, useScenes } from "./scenes.js";
 import { sceneError } from "./traceback.js";
 import { createEditor } from "./editor.js";
 import { Stopped, startPython } from "./python.js";
@@ -121,10 +121,34 @@ function save(blob, name) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+/** A file name from the scene's name: "Spiral study" → spiral_study, MyScene → my_scene. */
+function fileStem() {
+  return displayName(scene.value).replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "") || "scene";
+}
 function downloadCode() {
   openMenu.value = null;
-  const name = scene.value.name.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
-  save(new Blob([code.value], { type: "text/x-python;charset=utf-8" }), `${name}.py`);
+  save(new Blob([code.value], { type: "text/x-python;charset=utf-8" }), `${fileStem()}.py`);
+}
+
+// -- the scene's name, in the code panel's header ------------------------------------
+const renaming = ref(false);
+const nameDraft = ref("");
+const nameInput = ref(null);
+async function startRename() {
+  nameDraft.value = scene.value?.title || displayName(scene.value);
+  renaming.value = true;
+  await nextTick();
+  nameInput.value?.focus();
+  nameInput.value?.select();
+}
+function finishRename(keep) {
+  if (!renaming.value) return;
+  renaming.value = false;
+  if (!keep) return;
+  // The class name typed back counts as no title: it then follows the code again.
+  const title = nameDraft.value.trim();
+  scenes.rename(title === scene.value?.name ? "" : title);
 }
 // Keyboard: Mod+O opens the gallery, Mod+Shift+N a new scene (Mod+N is the
 // browser's new window). Not while typing in a text field other than the editor.
@@ -204,7 +228,10 @@ function openRemote(text, source, owner = null, { fromList = false } = {}) {
   // The same link again: open the scene it made, unless that was edited away.
   const known = scenes.store.list.find((s) =>
     JSON.stringify(s.origin) === JSON.stringify(source) && s.code === text);
-  const opened = known ? scenes.open(known.id) : scenes.add(text, null, source);
+  // Named after the file: in a gist of several scenes, that tells them apart.
+  const title = source.kind === "gist" ? source.file.replace(/\.py$/i, "")
+    : source.path.split("/").at(-1).replace(/\.py$/i, "");
+  const opened = known ? scenes.open(known.id) : scenes.add(text, null, source, title);
   remote.value = { state: "ready", owner };
   // The address names what is open. A file picked from the list gets its own
   // history entry, so Back returns to the list.
@@ -274,7 +301,7 @@ const canExport = computed(() => !!video.value && !busy.value && !playback.value
 async function downloadVideo() {
   openMenu.value = null;
   if (!canExport.value) return;
-  const name = sceneName.value;
+  const name = fileStem();
   exportProgress.value = 0;
   setStatus("building", "Encoding video…", "Encoding video.");
   const started = performance.now();
@@ -441,8 +468,7 @@ addEventListener("popstate", onAddressChange);
                 aria-keyshortcuts="Control+O Meta+O"
                 aria-haspopup="dialog" @click="gallery.show()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" /></svg>
-          <span class="sr-only">Scene:</span>
-          <span class="scene-name">{{ scene?.name ?? "Untitled" }}</span>
+          <span>Scenes</span>
           <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
         </button>
         <button id="new" type="button" :title="`New scene (${modKey}⇧N)`"
@@ -481,7 +507,20 @@ addEventListener("popstate", onAddressChange);
   <main>
     <section class="panel code" aria-labelledby="editor-heading">
       <div class="panel-head">
-        <div class="panel-label"><h2 id="editor-heading">Code</h2></div>
+        <div class="panel-label code-label">
+          <h2 id="editor-heading">Code</h2>
+          <span class="sep" aria-hidden="true">·</span>
+          <form v-if="renaming" class="rename" @submit.prevent="finishRename(true)">
+            <input ref="nameInput" v-model="nameDraft" maxlength="80" aria-label="Scene name"
+                   :placeholder="scene?.name" @blur="finishRename(true)"
+                   @keydown.escape.prevent="finishRename(false)">
+          </form>
+          <button v-else type="button" class="scene-title" :title="`Rename this scene`" @click="startRename">
+            <span class="scene-name">{{ displayName(scene) }}</span>
+            <span v-if="!scene?.title" class="hint">from the class</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" /></svg>
+          </button>
+        </div>
         <button v-if="canStop || restarting" id="stop" type="button" class="primary stop"
                 :disabled="restarting" @click="stop">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="play-icon" x="7" y="7" width="10" height="10" rx="1" /></svg>

@@ -11,6 +11,9 @@ const KEY = "manim.playground.scenes.v1";
 const OLD_KEY = "manim.playground.workbench.v1"; // drafts per example, before scenes
 const LIMIT = 20;
 
+/** What a scene is called: the user's title, else its class name. */
+export const displayName = (scene) => scene?.title || scene?.name || "Untitled";
+
 export function sceneName(code) {
   const names = [...code.matchAll(/^class\s+(\w+)\s*\(/gm)].map((m) => m[1]);
   return names.at(-1) ?? "Untitled";
@@ -73,10 +76,13 @@ export function useScenes(examples) {
     }
   }
 
-  /** Adds a scene and makes it current. */
-  function add(code, example = null, origin = null) {
+  /**
+   * Adds a scene and makes it current. `name` is the last Scene class in the
+   * code (it follows the code); `title`, the user's name for it, if any.
+   */
+  function add(code, example = null, origin = null, title = "") {
     dropPristine();
-    const scene = { id: newId(), code, name: sceneName(code), example, edited: Date.now(), pristine: true,
+    const scene = { id: newId(), code, name: sceneName(code), title, example, edited: Date.now(), pristine: true,
                     origin, trusted: !origin };
     store.list.unshift(scene);
     store.current = scene.id;
@@ -101,6 +107,18 @@ export function useScenes(examples) {
     save();
   }
 
+  /** Names the current scene; an empty title goes back to the class name. */
+  function rename(title) {
+    const scene = current();
+    if (!scene) return;
+    const clean = title.trim().replace(/\s+/g, " ").slice(0, 80);
+    if (clean === (scene.title ?? "")) return;
+    scene.title = clean;
+    // A named scene is the user's: it stays when another one opens.
+    scene.pristine = false;
+    save();
+  }
+
   /** The user ran it: from now on it runs like their own. */
   function trust(id) {
     const scene = store.list.find((s) => s.id === id);
@@ -116,5 +134,5 @@ export function useScenes(examples) {
     save();
   }
 
-  return { store, state, current, add, open, update, remove, trust };
+  return { store, state, current, add, open, update, remove, trust, rename };
 }

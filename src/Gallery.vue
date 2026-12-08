@@ -1,6 +1,7 @@
 <script setup>
 import { nextTick, ref } from "vue";
 import { parseGithubUrl, sourceLabel } from "./remote.js";
+import { displayName } from "./scenes.js";
 
 // The scene picker. Its main view: ways to start (new, a file, GitHub), the
 // user's scenes, the examples. "Open from GitHub" is a second view in the same
@@ -154,14 +155,15 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
         <ul class="scene-list">
           <li v-for="scene in scenes" :key="scene.id" :class="{ current: scene.id === current }">
             <button type="button" class="scene-open" :data-scene="scene.id" @click="pick('open', scene.id)">
-              <strong>{{ scene.name }}</strong>
+              <strong>{{ displayName(scene) }}<code v-if="scene.title && scene.title !== scene.name"
+                class="class-name">{{ scene.name }}</code></strong>
               <span class="hint">
                 {{ ago(scene.edited) }}<template v-if="exampleTitle(scene.example, examples)">
                   · from {{ exampleTitle(scene.example, examples) }}</template><template v-else-if="scene.origin">
                   · from {{ sourceLabel(scene.origin) }}</template>
               </span>
             </button>
-            <button type="button" class="icon" :aria-label="`Delete ${scene.name}`" title="Delete"
+            <button type="button" class="icon" :aria-label="`Delete ${displayName(scene)}`" title="Delete"
                     @click="emit('remove', scene.id)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3m-7 0 1 13h8l1-13" /></svg>
             </button>

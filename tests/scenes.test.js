@@ -67,3 +67,25 @@ test("scenes from links wait to be trusted", () => {
   assert.equal(useScenes(EXAMPLES).current().trusted, true);
   assert.deepEqual(useScenes(EXAMPLES).current().origin, { kind: "gist", id: "abc", file: "a.py" });
 });
+
+test("a title of the user's own, else the class name", async () => {
+  const { displayName } = await import("../src/scenes.js");
+  const scenes = useScenes(EXAMPLES);
+  const scene = scenes.add("class MyScene(Scene): pass");
+  assert.equal(displayName(scene), "MyScene");
+  scenes.rename("  Spiral   study ");
+  assert.equal(displayName(scenes.current()), "Spiral study");
+  // the class follows the code, the title stays
+  scenes.update("class Spiral(Scene): pass");
+  assert.equal(scenes.current().name, "Spiral");
+  assert.equal(displayName(scenes.current()), "Spiral study");
+  // a named scene is kept like an edited one
+  scenes.add("class Other(Scene): pass");
+  assert.deepEqual(scenes.store.list.map(displayName), ["Other", "Spiral study"]);
+  scenes.open(scenes.store.list[1].id);
+  scenes.rename("");
+  assert.equal(displayName(scenes.current()), "Spiral");
+  assert.equal(displayName(useScenes(EXAMPLES).current()), "Spiral");
+  const fromGist = scenes.add("class Circles(Scene): pass", null, { kind: "gist", id: "a", file: "circles.py" }, "circles");
+  assert.equal(displayName(fromGist), "circles");
+});
