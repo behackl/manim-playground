@@ -257,7 +257,7 @@ export async function createStage(canvas, python, { onError }) {
     try {
       const checkpoint = typeof player.reset_stream === "function" ? 60 : 0;
       const result = await python.run(code, { ...SIZE, checkpointEvery: checkpoint },
-                                      (bytes) => collected.push(bytes));
+                                      (bytes) => { if (bytes) collected.push(bytes); else collected.length = 0; });
       if (result.error) {
         fail(result.error);
         return null;

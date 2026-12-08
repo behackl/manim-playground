@@ -54,7 +54,10 @@ export function startPython(status) {
     });
   }
 
-  /** Renders the last scene in `code`; `onPacket(bytes)` gets every frame's packet. */
+  /**
+   * Renders the last scene in `code`; `onPacket(bytes)` gets every frame's
+   * packet, and null when the run starts over (the packets so far are void).
+   */
   python.run = async (code, options, onPacket) => {
     running++;
     try {

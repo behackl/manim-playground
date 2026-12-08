@@ -24,7 +24,25 @@ async function fetchBytes(path) {
 // MathJax typesets MathTex/Tex (manim_web's install_math), here without a DOM:
 // SVG output with the glyphs as paths (no font cache), \cssId for MathTex's
 // parts, textmacros for $...$ inside Tex.
-async function loadMathJax() {
+//
+// It is large (about 600 kB gzipped) and most scenes don't need it, so it
+// loads on first use. Python calls manimTexToSvg synchronously and can't wait
+// for a download: the first call without MathJax fails with MATH_MISSING, the
+// run handler loads MathJax and runs the scene again. Code that mentions Tex
+// loads it before the run, so that only indirect uses (axis numbers, ...) pay
+// for a second run.
+const MATH_MISSING = "manim-playground: MathJax is not loaded yet";
+let texToSvg = null;
+let mathJaxLoading = null;
+self.manimTexToSvg = (tex, display) => {
+  if (!texToSvg) throw new Error(MATH_MISSING);
+  return texToSvg(tex, display);
+};
+function loadMathJax() {
+  mathJaxLoading ??= importMathJax().then(() => mark("MathJax loaded"));
+  return mathJaxLoading;
+}
+async function importMathJax() {
   const [{ mathjax }, { TeX }, { SVG }, { liteAdaptor }, { RegisterHTMLHandler }, { AllPackages }] =
     await Promise.all([
       import("mathjax-full/js/mathjax.js"),
@@ -40,9 +58,7 @@ async function loadMathJax() {
     InputJax: new TeX({ packages: AllPackages }),
     OutputJax: new SVG({ fontCache: "none" }),
   });
-  // Python calls it as js.manimTexToSvg: `js` is this worker's global scope.
-  self.manimTexToSvg = (tex, display) =>
-    adaptor.innerHTML(document.convert(tex, { display: !!display }));
+  texToSvg = (tex, display) => adaptor.innerHTML(document.convert(tex, { display: !!display }));
 }
 
 const toJs = (proxy) => {
@@ -58,7 +74,6 @@ let live = null, liveFrame = null;
 
 async function load() {
   // Everything that doesn't need Python starts at once.
-  const mathJax = loadMathJax().then(() => mark("MathJax loaded"));
   const files = (async () => {
     const { wheel } = await (await fetch(new URL("artifacts.json", base))).json();
     const [zip, wheelBytes, ...fonts] = await Promise.all([
@@ -92,8 +107,6 @@ import micropip
 await micropip.install("emfs:/tmp/${wheel}")
 `);
   mark("manim-text installed");
-  await mathJax;
-  mark("MathJax ready");
   pyodide.runPython(`
 import sys; sys.path.insert(0, "/home/pyodide/site")
 import browser_shims; browser_shims.install()
@@ -131,9 +144,10 @@ const handlers = {
   ready() {},
 
   /** Renders the last scene in `code`; every packet goes to the page as it is made. */
-  run({ code, width, height, frameRate, checkpointEvery }, id) {
+  async run({ code, width, height, frameRate, checkpointEvery }, id) {
     live?.destroy();
     live = null;
+    if (/Tex\b|Tex\(/.test(code)) await loadMathJax();
     pyodide.globals.set("_code", code);
     pyodide.globals.set("_sink", (packet) => {
       // Copied out of Python's memory (it is reused for the next packet), then moved.
@@ -141,8 +155,17 @@ const handlers = {
       packet.destroy?.();
       post({ type: "packet", id, bytes }, [bytes.buffer]);
     });
-    return toJs(pyodide.runPython(
+    const runOnce = () => toJs(pyodide.runPython(
       `manim_web.run(_code, None, _sink, ${width}, ${height}, ${frameRate}, ${checkpointEvery})`));
+    let result = runOnce();
+    if (result.error?.includes(MATH_MISSING)) {
+      // The scene typesets math after all (axis numbers, a DecimalNumber, ...).
+      status("Loading MathJax…");
+      await loadMathJax();
+      post({ type: "packet", id, bytes: null }); // the page drops this run's packets
+      result = runOnce();
+    }
+    return result;
   },
 
   complete({ code, line, column }) {
@@ -196,7 +219,7 @@ None if isinstance(_live, manim_web.Live) else _live["error"]`);
 self.onmessage = async ({ data: { id, type, ...args } }) => {
   try {
     await ready;
-    const result = handlers[type](args, id);
+    const result = await handlers[type](args, id);
     post({ id, result }, result?.frame ? [result.frame.buffer] : []);
   } catch (error) {
     post({ id, error: String(error?.message ?? error) });

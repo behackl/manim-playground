@@ -19,6 +19,11 @@ export default defineConfig({
       "mathjax-full/js/input/tex/AllPackages.js",
     ],
   },
+  // The Python worker is a module, so it can load parts (MathJax) on demand.
+  worker: {
+    format: "es",
+    rollupOptions: { output: { entryFileNames: "assets/[name]-[hash].js", chunkFileNames: "assets/[name]-[hash].js" } },
+  },
   build: {
     rollupOptions: {
       input: {
