@@ -160,7 +160,7 @@ const handlers = {
     let result = runOnce();
     if (result.error?.includes(MATH_MISSING)) {
       // The scene typesets math after all (axis numbers, a DecimalNumber, ...).
-      status("Loading MathJax…");
+      post({ type: "progress", id, text: "Loading MathJax…" });
       await loadMathJax();
       post({ type: "packet", id, bytes: null }); // the page drops this run's packets
       result = runOnce();

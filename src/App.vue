@@ -390,7 +390,7 @@ onMounted(async () => {
   }
   const started = performance.now();
   // Python loads in its worker while the player starts here.
-  python = startPython((text) => setStatus("loading", text));
+  python = startPython((text) => setStatus("loading", text), (text) => setStatus("building", text));
   try {
     stage.value = await createStage(canvas.value, python, {
       // A stopped run's error is not one: stop() reports it.

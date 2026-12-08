@@ -11,9 +11,10 @@ export class Stopped extends Error {
 
 /**
  * Starts Python. `status(text)` gets progress messages while it loads (again
- * after a stop). `await python.ready` before the first call.
+ * after a stop); `progress(text)` what a run is doing besides running (loading
+ * MathJax). `await python.ready` before the first call.
  */
-export function startPython(status) {
+export function startPython(status, progress = () => {}) {
   let worker, pending, nextId = 0, running = 0;
   const python = { ready: null };
 
@@ -33,6 +34,7 @@ export function startPython(status) {
       const call = pending.get(data.id);
       if (!call) return;
       if (data.type === "packet") return call.onPacket?.(data.bytes);
+      if (data.type === "progress") return progress(data.text);
       pending.delete(data.id);
       if ("error" in data) call.reject(new Error(data.error));
       else call.resolve(data.result);
