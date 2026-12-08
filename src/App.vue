@@ -125,6 +125,15 @@ const toggleMenu = (name) => { openMenu.value = openMenu.value === name ? null :
 // user presses Run: code in the playground can reach the page (`import js`),
 // so a link must not run code nobody has read.
 const remote = ref(null); // { state: "loading" | "choose" | "ready" | "error", ... }
+// The gist of this page, kept for its file list: Back and "All files" show the
+// list again without another API request (60 an hour).
+let gistCache = null;
+// Nothing of the user's own to show while the page is about a link (loading,
+// the file list, an error): no run, an empty preview.
+const picking = computed(() => !!remote.value && remote.value.state !== "ready");
+const otherFiles = computed(() =>
+  remote.value?.state === "ready" && gistCache && origin.value?.kind === "gist"
+  && origin.value.id === gistCache.id && gistCache.files.length > 1);
 const untrusted = computed(() => scene.value?.trusted === false && (!remote.value || remote.value.state === "ready"));
 const origin = computed(() => scene.value?.origin ?? null);
 const originLabel = computed(() => origin.value && sourceLabel(origin.value));
@@ -145,7 +154,8 @@ async function loadRemote() {
       openRemote(text, parsed);
       return;
     }
-    const gist = await fetchGist(parsed.id);
+    const gist = gistCache?.id === parsed.id ? gistCache : { id: parsed.id, ...(await fetchGist(parsed.id)) };
+    gistCache = gist;
     if (!gist.files.length) throw new Error("This gist has no Python (.py) files.");
     // A file named only by a pasted gist URL's #file-… anchor (openSource).
     const hint = sessionStorage.getItem(HINT_KEY);
@@ -153,19 +163,30 @@ async function loadRemote() {
     const file = chooseFile(gist.files, parsed.file, hint);
     if (parsed.file && !file) throw new Error(`This gist has no file ${parsed.file}.`);
     if (file) openRemote(file.content, { ...parsed, file: file.name }, gist.owner);
-    else remote.value = { state: "choose", gist, parsed };
+    else showFileList(gist, parsed);
   } catch (error) {
     remote.value = { state: "error", message: error.message };
   }
 }
-function openRemote(text, source, owner = null) {
+function showFileList(gist, parsed) {
+  remote.value = { state: "choose", gist, parsed };
+  stage.value?.clear();
+  shownSource.value = null;
+  if (ready.value) setStatus("ready", `${gist.files.length} Python files in this gist · pick one`);
+}
+function openRemote(text, source, owner = null, { fromList = false } = {}) {
   // The same link again: open the scene it made, unless that was edited away.
   const known = scenes.store.list.find((s) =>
     JSON.stringify(s.origin) === JSON.stringify(source) && s.code === text);
   const opened = known ? scenes.open(known.id) : scenes.add(text, null, source);
   remote.value = { state: "ready", owner };
-  // Keep the address in step with what is open (a gist file picked from a list).
-  history.replaceState(null, "", home + sourcePath(source));
+  // The address names what is open. A file picked from the list gets its own
+  // history entry, so Back returns to the list.
+  const address = home + sourcePath(source);
+  if (location.pathname + location.hash !== address) {
+    if (fromList) history.pushState({ fromList: true }, "", address);
+    else history.replaceState(history.state, "", address);
+  }
   show(opened);
 }
 // Another scene on a gist/gh page: the address no longer names what is open.
@@ -178,7 +199,31 @@ watch(() => scenes.store.current, () => {
 });
 function chooseGistFile(file) {
   const { parsed, gist } = remote.value;
-  openRemote(file.content, { ...parsed, file: file.name }, gist.owner);
+  openRemote(file.content, { ...parsed, file: file.name }, gist.owner, { fromList: true });
+}
+/** Back to the gist's file list: Back in history if the file came from it. */
+function allFiles() {
+  if (history.state?.fromList) {
+    history.back();
+    return;
+  }
+  history.pushState(null, "", `${home}gist/#${gistCache.id}`);
+  showFileList(gistCache, { kind: "gist", id: gistCache.id, file: null });
+}
+// Back, Forward, or an edited address: within this page's gist, from the
+// cache; anything else loads anew.
+function onAddressChange() {
+  if (!importing) return;
+  if (props.source === "gist" && gistCache) {
+    const parsed = parseGistHash(location.hash);
+    if (!parsed.error && parsed.id === gistCache.id) {
+      const file = parsed.file && gistCache.files.find((f) => f.name === parsed.file);
+      if (file) openRemote(file.content, { ...parsed, file: file.name }, gistCache.owner);
+      else showFileList(gistCache, parsed);
+      return;
+    }
+  }
+  location.reload();
 }
 const HINT_KEY = "manim.playground.gist-file-hint";
 function openSource(source) {
@@ -221,7 +266,7 @@ async function downloadVideo() {
 }
 
 async function run({ interactive = false } = {}) {
-  if (!stage.value || busy.value) return;
+  if (!stage.value || busy.value || picking.value) return;
   if (scene.value?.trusted === false) scenes.trust(scene.value.id);
   log.value = "";
   setStatus("building", "Building scene…", "Building scene.");
@@ -242,7 +287,8 @@ async function run({ interactive = false } = {}) {
 // building, a restart after Stop. Short builds don't flash it.
 const spinnerDelayed = ref(false);
 let spinnerTimer = 0;
-const spinnerWanted = computed(() => statusState.value === "loading" || restarting.value
+const spinnerWanted = computed(() => (statusState.value === "loading" && remote.value?.state !== "choose"
+    && remote.value?.state !== "error") || restarting.value
   || playback.value?.building || playback.value?.stalled);
 watch(spinnerWanted, (on) => {
   clearTimeout(spinnerTimer);
@@ -337,12 +383,17 @@ onMounted(async () => {
     return;
   }
   ready.value = true;
-  setStatus("ready", `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · press Run`);
-  if (scene.value?.trusted !== false) run();
+  setStatus("ready", remote.value?.state === "choose"
+    ? `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · pick a file`
+    : `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · press Run`);
+  // On a link's page, what to run is the link's scene (openRemote runs it if
+  // it may), not the scene open before.
+  if (!importing && scene.value?.trusted !== false) run();
+  else if (importing && remote.value?.state === "ready" && scene.value?.trusted !== false) run();
 });
 // The code to show doesn't wait for Python.
 if (importing) loadRemote();
-addEventListener("hashchange", () => { if (importing) location.reload(); });
+addEventListener("popstate", onAddressChange);
 </script>
 
 <template>
@@ -408,7 +459,7 @@ addEventListener("hashchange", () => { if (importing) location.reload(); });
           {{ restarting ? "Restarting…" : "Stop" }}
         </button>
         <button v-else id="run" type="button" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter"
-                :disabled="busy" @click="run()">
+                :disabled="busy || picking" @click="run()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="M8 5v14l11-7z" /></svg>
           Run
         </button>
@@ -437,6 +488,14 @@ addEventListener("hashchange", () => { if (importing) location.reload(); });
             </li>
           </ul>
         </template>
+      </div>
+      <div v-if="otherFiles" class="origin-bar">
+        <button type="button" class="link" @click="allFiles">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+          All files in this gist
+        </button>
+        <span class="hint">{{ origin.file }} · {{ gistCache.files.findIndex((f) => f.name === origin.file) + 1 }}
+          of {{ gistCache.files.length }}</span>
       </div>
       <div v-if="untrusted" class="trust" role="note">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4m0 3h.01" /></svg>
@@ -479,6 +538,9 @@ addEventListener("hashchange", () => { if (importing) location.reload(); });
       </div>
       <div id="stage">
         <Transition name="fade"><Spinner v-if="spinner" :label="spinner" /></Transition>
+        <div v-if="picking && !spinner" class="stage-empty">
+          <span>{{ remote.state === "choose" ? "Pick a file to see it here" : "Nothing to show" }}</span>
+        </div>
         <canvas id="canvas" ref="canvas" width="1280" height="720" aria-label="Rendered Manim scene"
                 :class="{ live: playback?.live }"></canvas>
       </div>

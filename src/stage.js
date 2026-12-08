@@ -327,6 +327,18 @@ export async function createStage(canvas, python, { onError }) {
     }
   }
 
+  /** Forgets the last run: no frames, no timeline (the page shows something else). */
+  async function clear() {
+    if (live) stopLive();
+    setPlaying(false);
+    wanted = null;
+    await exclusive(() => { packets = []; spans = []; shown = -1; });
+    state.timeline = { duration: 0, frame_rate: SIZE.frameRate, entries: [] };
+    state.position = 0;
+    state.info = "";
+    updateSeek();
+  }
+
   /** Frees the player and stops the frame loop (the page goes away). */
   function close() {
     closed = true;
@@ -334,5 +346,5 @@ export async function createStage(canvas, python, { onError }) {
     exclusive(() => { player?.free(); player = null; });
   }
 
-  return { state, run, seek, stepFrame, togglePlay, startLive, stopLive, eachFrame, close };
+  return { state, run, seek, stepFrame, togglePlay, startLive, stopLive, eachFrame, clear, close };
 }

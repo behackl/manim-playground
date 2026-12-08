@@ -115,3 +115,13 @@ dialog.gallery::backdrop { background: #2a24214d; backdrop-filter: blur(2px); }
   border-radius: 7px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; }
 .link-form input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
 .link-error { margin: 6px 0 0; color: #b84939; font-size: 12px; }
+
+.origin-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 13px;
+  border-bottom: 1px solid var(--line); font-size: 12px; }
+.origin-bar .hint { color: var(--dim); }
+.origin-bar button.link { font-size: 12px; text-decoration: none; gap: 3px; }
+.origin-bar button.link svg { width: 15px; height: 15px; }
+.stage-empty { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none;
+  color: #a39b92; font-size: 12px; }
+button.link { border: 0; background: none; min-height: 0; padding: 0; color: var(--accent); cursor: pointer; }
+button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
