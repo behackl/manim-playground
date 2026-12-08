@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { sceneError } from "../src/traceback.js";
+
+test("an error in construct", () => {
+  const error = sceneError(`Traceback (most recent call last):
+  File "/home/pyodide/site/manim/manager.py", line 745, in construct
+    self.scene.construct()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "<scene>", line 7, in construct
+NameError: name 'Foo' is not defined
+`);
+  assert.deepEqual(error, {
+    line: 7, column: null, caretText: null, message: "NameError: name 'Foo' is not defined", frames: [7],
+  });
+});
+
+test("a syntax error has a column", () => {
+  const error = sceneError(`Traceback (most recent call last):
+  File "/home/pyodide/site/manim_web.py", line 151, in run
+    exec(compile(code, "<scene>", "exec"), namespace)
+         ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<scene>", line 5
+    self.play(Create(Circle())
+             ^
+SyntaxError: '(' was never closed
+`);
+  assert.equal(error.line, 5);
+  assert.equal(error.column, 9);
+  assert.equal(error.message, "SyntaxError: '(' was never closed");
+});
+
+test("the deepest frame in the scene, through a helper", () => {
+  const error = sceneError(`Traceback (most recent call last):
+  File "<scene>", line 9, in construct
+  File "<scene>", line 4, in helper
+ZeroDivisionError: division by zero
+`);
+  assert.equal(error.line, 4);
+  assert.deepEqual(error.frames, [9, 4]);
+});
+
+test("an error inside manim points at the scene's call; module paths go", () => {
+  const error = sceneError(`Traceback (most recent call last):
+  File "<scene>", line 5, in construct
+  File "/home/pyodide/site/manim/mobject/mobject.py", line 1591, in shift
+    mob.points = mob.points + total_vector
+                 ~~~~~~~~~~~^~~~~~~~~~~~~~
+numpy._core._exceptions._UFuncNoLoopError: ufunc 'add' did not contain a loop
+`);
+  assert.equal(error.line, 5);
+  assert.equal(error.message, "_UFuncNoLoopError: ufunc 'add' did not contain a loop");
+});
+
+test("not about the scene", () => {
+  assert.equal(sceneError("No Scene subclass found in the code."), null);
+  assert.equal(sceneError(undefined), null);
+});

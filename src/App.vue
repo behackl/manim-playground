@@ -5,6 +5,7 @@ import {
   chooseFile, fetchGist, fetchRepoFile, parseGhHash, parseGistHash, sourceLabel, sourcePath, sourceUrl,
 } from "./remote.js";
 import { useScenes } from "./scenes.js";
+import { sceneError } from "./traceback.js";
 import { createEditor } from "./editor.js";
 import { Stopped, startPython } from "./python.js";
 import { SIZE, createStage } from "./stage.js";
@@ -31,8 +32,12 @@ function setStatus(state, text, announce) {
   if (announce) announcement.value = announce;
 }
 function showError(message) {
-  setStatus("error", "Render failed · see details below", "Render failed. Details are below the timeline.");
+  // An error in the scene's own code is marked at its line in the editor.
+  const error = sceneError(message);
+  const where = error ? ` · line ${error.line}: ${error.message}` : " · see details below";
+  setStatus("error", `Render failed${where}`, `Render failed${error ? ` at line ${error.line}: ${error.message}` : ""}.`);
   log.value = message;
+  editor?.showError(error);
   console.error(message);
 }
 
@@ -267,6 +272,7 @@ async function downloadVideo() {
 
 async function run({ interactive = false } = {}) {
   if (!stage.value || busy.value || picking.value) return;
+  editor?.showError(null);
   if (scene.value?.trusted === false) scenes.trust(scene.value.id);
   log.value = "";
   setStatus("building", "Building scene…", "Building scene.");

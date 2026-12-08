@@ -1,6 +1,6 @@
 import { EditorView, basicSetup } from "codemirror";
-import { keymap } from "@codemirror/view";
-import { EditorState, Prec } from "@codemirror/state";
+import { Decoration, WidgetType, keymap } from "@codemirror/view";
+import { EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
 import { indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { python, pythonLanguage } from "@codemirror/lang-python";
 import { HighlightStyle } from "@codemirror/language";
@@ -42,6 +42,47 @@ async function complete(context) {
   };
 }
 
+// -- the error of the last run, at its line -----------------------------------------
+// A tinted line, a caret mark for syntax errors, and the message below the
+// line. Editing removes it: the code it was about has changed.
+const setError = StateEffect.define();
+
+class ErrorMessage extends WidgetType {
+  constructor(message) { super(); this.message = message; }
+  eq(other) { return other.message === this.message; }
+  toDOM() {
+    const element = document.createElement("div");
+    element.className = "cm-run-error";
+    element.textContent = this.message;
+    return element;
+  }
+}
+
+const errorField = StateField.define({
+  create: () => Decoration.none,
+  update(marks, transaction) {
+    if (transaction.docChanged) return Decoration.none;
+    for (const effect of transaction.effects) {
+      if (!effect.is(setError)) continue;
+      const error = effect.value;
+      if (!error || error.line > transaction.state.doc.lines) return Decoration.none;
+      const line = transaction.state.doc.line(error.line);
+      const ranges = [
+        Decoration.line({ class: "cm-run-error-line" }).range(line.from),
+        Decoration.widget({ widget: new ErrorMessage(error.message), block: true, side: 1 }).range(line.to),
+      ];
+      const indent = line.text.match(/^\s*/)[0].length;
+      if (error.column !== null && indent + error.column <= line.length) {
+        const at = line.from + indent + error.column;
+        ranges.splice(1, 0, Decoration.mark({ class: "cm-run-error-caret" }).range(at, Math.min(at + 1, line.to)));
+      }
+      return Decoration.set(ranges, true);
+    }
+    return marks;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
 // One editor theme for both colour schemes: every colour is a token from
 // theme.css, so switching the scheme needs nothing here.
 const theme = [
@@ -59,6 +100,12 @@ const theme = [
     },
     ".cm-completionDetail": { color: "var(--dim)" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--raised)", borderColor: "var(--line)", color: "var(--dim)" },
+    ".cm-run-error-line": { backgroundColor: "var(--error-bg)", boxShadow: "inset 3px 0 0 var(--error)" },
+    ".cm-run-error-caret": { borderBottom: "2px solid var(--error)" },
+    ".cm-run-error": {
+      margin: "2px 0 6px", padding: "3px 10px", borderLeft: "3px solid var(--error)",
+      background: "var(--error-bg)", color: "var(--error-text)", fontSize: "12px", whiteSpace: "pre-wrap",
+    },
   }),
   syntaxHighlighting(HighlightStyle.define([
     { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword, t.definitionKeyword],
@@ -86,6 +133,7 @@ export function createEditor(parent, { doc, onChange, onRun }) {
     // Python is indented by four spaces (PEP 8, and the examples).
     indentUnit.of("    "),
     pythonLanguage.data.of({ autocomplete: complete }),
+    errorField,
     // basicSetup also binds Mod-Enter (insert a blank line). Run takes priority.
     Prec.high(keymap.of([{ key: "Mod-Enter", run: () => { onRun(); return true; } }])),
   ];
@@ -100,6 +148,14 @@ export function createEditor(parent, { doc, onChange, onRun }) {
       view.scrollDOM.scrollTop = view.scrollDOM.scrollLeft = 0;
     },
     code: () => view.state.doc.toString(),
+    /** Marks `error` ({ line, column, message }) and scrolls to it; null clears. */
+    showError(error) {
+      const effects = [setError.of(error)];
+      if (error && error.line <= view.state.doc.lines) {
+        effects.push(EditorView.scrollIntoView(view.state.doc.line(error.line).from, { y: "center" }));
+      }
+      view.dispatch({ effects });
+    },
     focus: () => view.focus(),
     destroy: () => view.destroy(),
   };
