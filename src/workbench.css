@@ -16,7 +16,7 @@ button svg, .brand svg { width: 17px; height: 17px; fill: none; stroke: currentC
 .top-inner { min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 8px 24px; }
 .brand { display: flex; gap: 12px; align-items: center; }
 .brand-mark { flex: none; display: grid; place-items: center; width: 35px; aspect-ratio: 1; }
-.brand-mark svg { width: 35px; height: 30px; stroke: none; }
+.brand-mark svg { width: 35px; height: 27px; stroke: none; }
 .brand h1, .panel-head h2 { margin: 0; letter-spacing: -.02em; }
 .brand h1 { font-size: 17px; font-weight: 700; }
 main { flex: 1; display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); gap: 16px; padding: 16px 24px 24px; min-height: 0; }
