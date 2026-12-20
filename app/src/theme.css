@@ -62,8 +62,8 @@
   --segment-skipped: #e2dee7;
   --segment-skipped-text: #504658;
 
-  --selection: #dcdbe8;
-  --active-line: #eee9f4;
+  --selection: #b5d5fc;
+  --active-line: #5734a119;
   --stage: radial-gradient(ellipse at 50% 34%, #faf6f0 0%, #ece6e2 80%);
   /* The black canvas on paper: a dark frame, so it reads as a screen, not a hole. */
   --canvas-frame: #3a3634;
@@ -113,8 +113,8 @@
   --segment-skipped: #454866;
   --segment-skipped-text: #e4e6f5;
 
-  --selection: #4c5160;
-  --active-line: #3c312b;
+  --selection: #305b83;
+  --active-line: #ffac8219;
   --stage: radial-gradient(ellipse at 50% 34%, #44352e 0%, #302925 80%);
   --canvas-frame: #79665c;
   --shadow: #00000055;

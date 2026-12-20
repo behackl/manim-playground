@@ -30,7 +30,11 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, .92fr) minmax(0,
 #editor { background: var(--editor); flex: 1; min-height: 0; font-size: 13px; overflow: hidden; }
 #editor .cm-editor { height: 100%; background: var(--editor); }
 #editor .cm-gutters { background: var(--editor); color: var(--faint); border-right: 0; }
+/* CodeMirror paints selections behind the lines. Keep line tints translucent
+   and override its focused selection colour in both site themes. */
 #editor .cm-activeLine, #editor .cm-activeLineGutter { background: var(--active-line); }
+#editor .cm-selectionBackground { background-color: var(--selection); }
+#editor .cm-line::selection, #editor .cm-line ::selection { color: var(--text); background-color: var(--selection); }
 #editor .cm-scroller { line-height: 1.63; }
 #editor .cm-content { padding: 12px 0; }
 .editor-foot { justify-content: space-between; min-height: 39px; padding: 6px 13px; border-top: 1px solid var(--line); color: var(--dim); font-size: 11px; }

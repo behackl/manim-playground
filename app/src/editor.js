@@ -91,9 +91,6 @@ const theme = [
     "&": { color: "var(--text)", backgroundColor: "var(--editor)" },
     ".cm-content": { caretColor: "var(--text)" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--text)" },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, & .cm-content ::selection": {
-      backgroundColor: "var(--selection)",
-    },
     ".cm-matchingBracket": { backgroundColor: "var(--selection)", outline: "1px solid var(--line-strong)" },
     ".cm-tooltip": { color: "var(--text)", backgroundColor: "var(--surface)", borderColor: "var(--line)" },
     ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
@@ -101,7 +98,7 @@ const theme = [
     },
     ".cm-completionDetail": { color: "var(--dim)" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--raised)", borderColor: "var(--line)", color: "var(--dim)" },
-    ".cm-run-error-line": { backgroundColor: "var(--error-bg)", boxShadow: "inset 3px 0 0 var(--error)" },
+    ".cm-run-error-line": { backgroundColor: "color-mix(in srgb, var(--error) 11%, transparent)", boxShadow: "inset 3px 0 0 var(--error)" },
     ".cm-run-error-caret": { borderBottom: "2px solid var(--error)" },
     ".cm-run-error": {
       margin: "2px 0 6px", padding: "3px 10px", borderLeft: "3px solid var(--error)",
