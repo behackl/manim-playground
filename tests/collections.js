@@ -14,6 +14,22 @@ class Example${i}(Scene):
         self.add(Circle(color=RED))
         self.wait(1)
 ` }));
+const titles = ["Which circle is filled?", "Where does the gradient start?", names[2]];
+files[0].content = `"""${titles[0]}
+
+Predict the result before pressing Run.
+Try changing RED to BLUE.
+"""
+
+` + files[0].content;
+files[1].content = `#!/usr/bin/env python
+# Read this first.
+"""${titles[1]}
+
+<img src="no.png"> is plain text.
+"""
+
+` + files[1].content;
 const gist = {
   description: "Exploring Paint", owner: { login: "artist" }, history: [{ version: "first" }],
   files: Object.fromEntries([...files].reverse().map((file) => [file.filename, file])),
@@ -60,17 +76,27 @@ try {
   const checkFile = async (index) => {
     await page.waitForURL(`${url}/${encodeURIComponent(names[index])}`);
     assert.equal(await select.inputValue(), names[index]);
-    assert.match(await editor.textContent(), new RegExp(`class Example${index}`));
+    assert.equal(await page.locator(".scene-title h2").textContent(), titles[index].replace(/\.py$/, ""));
+    // CodeMirror only mounts the lines near the viewport.
+    assert.ok((await editor.textContent()).includes(files[index].content.split("\n")[0]));
     assert.equal(await button("Previous").isDisabled(), index === 0);
     assert.equal(await button("Next").isDisabled(), index === names.length - 1);
   };
   await page.goto(`${url}/2%20gradients.py`);
   await checkFile(1);
+  const instructions = page.locator(".instructions p");
+  assert.equal(await instructions.textContent(), '<img src="no.png"> is plain text.');
+  assert.equal(await instructions.locator("img").count(), 0);
+  assert.match(await editor.textContent(), /#!\/usr\/bin\/env python/);
+  await page.locator(".instructions summary").click();
+  assert.ok(await instructions.isHidden());
   await ready();
   assert.equal(await page.evaluate(() => window.runs), 0);
   await button("Previous").focus();
   await page.keyboard.press("Enter");
   await checkFile(0);
+  assert.ok(await instructions.isVisible());
+  assert.match(await instructions.textContent(), /Try changing RED to BLUE/);
   await editor.focus();
   await page.keyboard.press("ControlOrMeta+Home");
   await page.keyboard.insertText("# local edit\n");
@@ -91,7 +117,8 @@ try {
   await page.keyboard.press("ControlOrMeta+z");
   assert.match(await editor.textContent(), /local edit/);
   await button("All scenes").click();
-  assert.deepEqual(await page.locator(".file-list strong").allTextContents(), names);
+  assert.deepEqual(await page.locator(".file-list strong").allTextContents(), titles);
+  assert.deepEqual(await page.locator(".file-list small").allTextContents(), names.slice(0, 2));
   await screenshot("overview");
   await page.locator(".file-list button").first().click();
   assert.match(await editor.textContent(), /local edit/);
@@ -104,6 +131,7 @@ try {
   await button("Run").click();
   await select.selectOption(names[2]);
   await checkFile(2);
+  assert.equal(await instructions.count(), 0);
   assert.ok(await preview.isHidden());
   await page.evaluate(() => window.release());
   await ready();
@@ -120,6 +148,7 @@ try {
   // A new revision, even with the same filename, is a fresh, untrusted source.
   await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
   gist.history[0].version = "second";
+  files[0].content = files[0].content.replace("Try changing RED to BLUE.", "Try changing RED to BLUE.\n".repeat(40));
   await page.reload();
   await checkFile(0);
   await page.locator(".trust").waitFor();
@@ -127,6 +156,11 @@ try {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.locator(".spinner").waitFor({ state: "hidden" });
   await screenshot("phone");
+  assert.match(await editor.textContent(), /class Example0/);
+  await editor.locator(".cm-foldPlaceholder").click();
+  assert.match(await editor.textContent(), /Predict the result/);
+  assert.ok(await instructions.evaluate((el) => el.scrollHeight > el.clientHeight));
+  assert.ok(await page.locator("#editor").evaluate((el) => el.clientHeight >= 250));
   assert.ok(await button("Download").isEnabled());
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.addInitScript(() => {

@@ -93,11 +93,11 @@ export function useScenes(examples) {
 
   // Match a gist by the file we imported, never by the text now in the editor.
   // Keep the text check even without a revision (and don't guess for old drafts).
-  function openGist(origin, original) {
+  function openGist(origin, original, title) {
     const known = store.list.find((s) => s.origin?.kind === "gist"
       && s.origin.id === origin.id && s.origin.file === origin.file
       && s.origin.revision === origin.revision && s.original === original);
-    return known ? open(known.id) : add(original, null, origin, origin.file.replace(/\.py$/i, ""));
+    return known ? open(known.id) : add(original, null, origin, title || origin.file.replace(/\.py$/i, ""));
   }
 
   function open(id) {

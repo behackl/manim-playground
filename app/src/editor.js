@@ -1,7 +1,7 @@
 import { EditorView, basicSetup } from "codemirror";
 import { Decoration, WidgetType, keymap } from "@codemirror/view";
 import { EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
-import { indentUnit, syntaxHighlighting } from "@codemirror/language";
+import { foldable, foldEffect, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { python, pythonLanguage } from "@codemirror/lang-python";
 import { HighlightStyle } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
@@ -145,8 +145,15 @@ export function createEditor(parent, { doc, onChange, onRun }) {
   const view = new EditorView({ state: state(doc), parent });
   return {
     /** Replaces the document with a fresh history (Undo must not cross examples). */
-    load(text) {
+    load(text, foldLine) {
       view.setState(state(text));
+      // The instructions are already above the editor. Use Python's normal
+      // fold so the first screen shows code, without moving any source lines.
+      if (foldLine) {
+        const { from, to } = view.state.doc.line(foldLine);
+        const range = foldable(view.state, from, to);
+        if (range) view.dispatch({ effects: foldEffect.of(range) });
+      }
       view.scrollDOM.scrollTop = view.scrollDOM.scrollLeft = 0;
     },
     /** Reset just this file, in one undoable edit. */

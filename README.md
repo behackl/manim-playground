@@ -93,6 +93,31 @@ reading order (`2_gradients.py` comes before `10_materials.py`). No config file
 is needed. Share the gist link for the overview, or pick a scene and copy the
 address to start there.
 
+To give a scene a title and optional instructions, start the file with a Python
+module docstring. Its first nonempty line is the title, and the remaining lines
+appear as collapsible plain text. For example:
+
+```python
+"""Which circle will be filled?
+
+Predict the result before pressing Run.
+Try changing the opacity on the left circle.
+"""
+
+from manim import *
+
+
+class TwoCircles(Scene):
+    def construct(self):
+        left = Circle().set_fill(RED)
+        right = Circle().set_fill(RED, opacity=1)
+        self.add(VGroup(left, right).arrange(RIGHT))
+```
+
+A shebang, comments and blank lines can precede the docstring. Use ordinary
+quotes and actual line breaks, not escape sequences. Files without a supported
+docstring are listed by filename.
+
 Previous, Next and browser history keep the same Python session open. Edits
 stay in this browser, with the other recent scenes. Reset restores the imported
 file; Undo brings back your edits. If the gist changes, its new revision opens

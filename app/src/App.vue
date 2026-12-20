@@ -5,6 +5,7 @@ import {
   chooseFile, fetchGist, fetchRepoFile, parseGhHash, parseGistHash, sourceLabel, sourcePath, sourceUrl,
 } from "./remote.js";
 import { displayName, useScenes } from "./scenes.js";
+import { docstring } from "./docstring.js";
 import { sceneError } from "./traceback.js";
 import { createEditor } from "./editor.js";
 import { Stopped, startPython } from "./python.js";
@@ -87,7 +88,8 @@ function show(opened, { interactive = false, fromLink = false } = {}) {
   }
   clearPreview();
   code.value = opened.code;
-  editor.load(opened.code);
+  const doc = remote.value?.doc;
+  editor.load(opened.code, doc?.instructions && !modified.value ? doc.line : null);
   openMenu.value = null;
   // Following a link, including Back/Forward, is never a request to run Python.
   if (!fromLink && opened.trusted !== false) run({ interactive });
@@ -220,14 +222,17 @@ async function loadRemote() {
       if (!remote.value) return; // the visitor opened a local scene instead
       const known = scenes.store.list.find((s) =>
         JSON.stringify(s.origin) === JSON.stringify(parsed) && s.code === text);
-      const title = parsed.path.split("/").at(-1).replace(/\.py$/i, "");
-      remote.value = { state: "ready" };
+      const doc = docstring(text);
+      const title = doc?.title || parsed.path.split("/").at(-1).replace(/\.py$/i, "");
+      remote.value = { state: "ready", doc };
       show(known ? scenes.open(known.id) : scenes.add(text, null, parsed, title), { fromLink: true });
       return;
     }
     const gist = await fetchGist(parsed.id);
     if (!remote.value) return;
     if (!gist.files.length) throw new Error("This gist has no Python (.py) files.");
+    // The author's prompt belongs to the original, not to the editable draft.
+    for (const file of gist.files) file.doc = docstring(file.content);
     gistCache = { id: parsed.id, ...gist };
     selectGist(parsed.file, { hint: takeHint() });
   } catch (error) {
@@ -256,8 +261,8 @@ function selectGist(name, { push = false, hint = null } = {}) {
     clearPreview();
     return;
   }
-  remote.value = { state: "ready", gist: gistCache, owner };
-  show(scenes.openGist(source, file.content), { fromLink: true });
+  remote.value = { state: "ready", gist: gistCache, owner, doc: file.doc };
+  show(scenes.openGist(source, file.content, file.doc?.title), { fromLink: true });
 }
 function chooseGistFile(name) {
   selectGist(name, { push: true });
@@ -510,7 +515,7 @@ addEventListener("popstate", onAddressChange);
              @keydown.escape.prevent="finishRename(false)">
     </form>
     <button v-else type="button" class="scene-title" title="Rename this scene" @click="startRename">
-      <h2 class="scene-name">{{ displayName(scene) }}</h2>
+      <h2 class="scene-name" :class="{ question: remote?.doc }">{{ displayName(scene) }}</h2>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" /></svg>
     </button>
     <span class="scene-meta">
@@ -563,7 +568,10 @@ addEventListener("popstate", onAddressChange);
           <ul class="file-list">
             <li v-for="file in remote.gist.files" :key="file.name">
               <button type="button" @click="chooseGistFile(file.name)">
-                <strong>{{ file.name }}</strong>
+                <span>
+                  <strong>{{ file.doc?.title || file.name }}</strong>
+                  <small v-if="file.doc" class="hint">{{ file.name }}</small>
+                </span>
                 <span class="hint">{{ file.content.split("\n").length }} lines</span>
               </button>
             </li>
@@ -572,6 +580,10 @@ addEventListener("popstate", onAddressChange);
       </div>
       <CollectionNav v-if="remote?.state === 'ready' && remote.gist?.files.length > 1"
                      :files="remote.gist.files" :current="origin.file" @select="chooseGistFile" />
+      <details v-if="remote?.doc?.instructions" :key="scene.id" class="instructions" open>
+        <summary>Instructions</summary>
+        <p tabindex="0">{{ remote.doc.instructions }}</p>
+      </details>
       <div v-if="!picking && modified" class="draft-bar">
         <strong>{{ scenes.state.saved ? "Modified locally" : "Modified locally · not saved" }}</strong>
         <button type="button" class="link" title="Restore this file (undoable)" @click="resetFile">Reset</button>

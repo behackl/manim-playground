@@ -95,7 +95,11 @@ dialog.gallery::backdrop { background: var(--backdrop); backdrop-filter: blur(2p
 .remote .spinner span { background: transparent; }
 .remote[data-state="error"] h3 { color: var(--error); }
 .file-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
-.file-list button { width: 100%; justify-content: space-between; padding: 9px 12px; background: var(--surface); }
+.file-list button { width: 100%; justify-content: space-between; text-align: left; padding: 9px 12px; background: var(--surface); }
+.file-list small { display: block; margin-top: 2px; }
+.file-list .hint { flex: none; }
+.file-list, .remote h3, .trust { overflow-wrap: anywhere; }
+.remote h3 { font-weight: 650; }
 .trust { display: flex; align-items: flex-start; gap: 9px; padding: 9px 13px; border-bottom: 1px solid var(--line);
   background: var(--warn-bg); color: var(--warn-text); font-size: 12px; line-height: 1.45; }
 .trust svg { flex: none; width: 16px; height: 16px; margin-top: 1px; fill: none; stroke: currentColor;
@@ -110,13 +114,14 @@ dialog.gallery::backdrop { background: var(--backdrop); backdrop-filter: blur(2p
 .draft-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 13px;
   background: var(--raised); border-bottom: 1px solid var(--line); font-size: 12px; }
 .draft-bar button:last-child { margin-left: auto; }
-.file-list strong, .remote h3, .trust { overflow-wrap: anywhere; }
-.remote h3 { font-weight: 650; }
+.instructions { flex: none; padding: 0 13px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.instructions summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 8px 0; }
+.instructions p { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: min(16dvh, 10em); overflow: auto; }
 @media (max-width: 860px) {
   /* Keep the collection controls within reach while there is nothing to play. */
   .picking .panel.scene, .scene.empty .transport, .scene.empty #timeline { display: none; }
 }
-.file-list .hint { flex: none; }
 .stage-empty { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none;
   color: var(--dim); font-size: 13px; }
 button.link { border: 0; background: none; min-height: 0; padding: 0; color: var(--accent); cursor: pointer; }
@@ -164,6 +169,8 @@ dialog.gallery[open] { position: fixed; inset: 0; margin: auto; height: fit-cont
   border-color: transparent; background: transparent; }
 .scene-title .scene-name { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 18px; font-weight: 700; letter-spacing: -.01em; max-width: none; }
+.scene-title .scene-name.question { white-space: normal; text-align: left; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .scene-title svg { flex: none; width: 16px; height: 16px; color: var(--faint); }
 .scene-title:hover:not(:disabled) { border-color: var(--line); background: var(--surface); }
 .scene-title:focus:not(:focus-visible):not(:hover) { border-color: transparent; background: transparent; }
