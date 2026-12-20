@@ -1,4 +1,6 @@
 import { EditorView, basicSetup } from "codemirror";
+import { acceptCompletion, autocompletion } from "@codemirror/autocomplete";
+import { indentWithTab } from "@codemirror/commands";
 import { Decoration, WidgetType, keymap } from "@codemirror/view";
 import { Compartment, EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
 import { unifiedMergeView } from "@codemirror/merge";
@@ -127,7 +129,11 @@ export function createEditor(parent, { doc, onChange, onRun }) {
   const help = editorHelp(completion);
   const extensions = [
     help.extension, basicSetup, python(), diff.of([]),
-    EditorView.contentAttributes.of({ "aria-label": "Scene Python source" }),
+    EditorView.contentAttributes.of({ "aria-label": "Scene Python source", "aria-describedby": "editor-tab" }),
+    // Even a just-opened suggestion should win over indentation. CodeMirror
+    // lets Escape followed by Tab move focus out of the editor.
+    autocompletion({ interactionDelay: 0 }),
+    keymap.of([{ key: "Tab", run: acceptCompletion }, indentWithTab]),
     // Completion loads on first use of the editor (python.worker.js).
     EditorView.domEventHandlers({ focus: () => completion.warmUp(), keydown: () => completion.warmUp() }),
     EditorView.updateListener.of((update) => {

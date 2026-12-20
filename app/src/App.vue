@@ -691,8 +691,9 @@ addEventListener("popstate", onAddressChange);
         <span v-if="invalidSelection" role="alert">{{ invalidSelection }}</span>
       </div>
       <div id="editor" ref="editorEl" v-show="!remote || remote.state === 'ready'"></div>
+      <span class="sr-only" id="editor-tab">Tab completes or indents. Press Escape then Tab to leave the editor.</span>
       <div class="editor-foot">
-        <span class="shortcut"><kbd>{{ runKey }}</kbd> run<span class="dot">·</span><kbd>{{ modKey }}O</kbd> open<span class="dot">·</span><kbd>{{ modKey }}⇧N</kbd> new</span>
+        <span class="shortcut"><kbd>{{ runKey }}</kbd> run<span class="dot">·</span><kbd>{{ modKey }}O</kbd> open<span class="dot">·</span><kbd>{{ modKey }}⇧N</kbd> new<span class="dot">·</span><kbd>Esc</kbd> then <kbd>Tab</kbd> leave editor</span>
       </div>
     </section>
     <section class="panel scene" :class="{ empty: firstRun || picking }" aria-labelledby="preview-heading">
