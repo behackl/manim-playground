@@ -33,6 +33,10 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, .92fr) minmax(0,
 /* CodeMirror paints selections behind the lines. Keep line tints translucent
    and override its focused selection colour in both site themes. */
 #editor .cm-activeLine, #editor .cm-activeLineGutter { background: var(--active-line); }
+#editor .cm-parameter-line:not(.cm-run-error-line) {
+  background-color: color-mix(in srgb, var(--sage) 22%, transparent);
+  box-shadow: inset 3px 0 var(--sage);
+}
 #editor .cm-selectionBackground { background-color: var(--selection); }
 #editor .cm-line::selection, #editor .cm-line ::selection { color: var(--text); background-color: var(--selection); }
 #editor .cm-scroller { line-height: 1.63; }

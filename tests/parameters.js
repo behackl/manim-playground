@@ -29,7 +29,7 @@ try {
   const stroke = page.getByRole("checkbox", { name: "Show outline" });
   const width = page.getByRole("spinbutton", { name: "Outline width" });
   const end = page.getByRole("combobox", { name: "End color" });
-  const start = page.getByLabel("Start color");
+  const start = page.getByLabel("Start color", { exact: true });
   const editor = page.locator(".cm-content");
   const button = (name) => page.getByRole("button", { name, exact: true });
   const idle = async () => {
@@ -38,8 +38,20 @@ try {
   };
   await page.goto(`${base}gist/#abcd1/gradient.py`);
   await idle();
+  const highlighted = editor.locator(".cm-parameter-line");
+  await start.hover();
+  assert.match(await highlighted.textContent(), /^start_color = RED/);
+  await page.mouse.move(0, 0);
+  await highlighted.waitFor({ state: "hidden" });
+  await angle.focus();
+  assert.match(await highlighted.textContent(), /^angle = 30/);
+  await stroke.hover();
+  assert.match(await highlighted.textContent(), /^show_stroke = True/);
+  await page.mouse.move(0, 0);
+  assert.match(await highlighted.textContent(), /^angle = 30/);
   await angle.press("ArrowRight");
   await angle.press("ArrowRight");
+  assert.match(await highlighted.textContent(), /^angle = 60/);
   assert.equal(await angle.inputValue(), "60");
   assert.ok(await angle.evaluate((el) => document.activeElement === el));
   await editor.press("ControlOrMeta+z");
@@ -81,6 +93,11 @@ try {
   await page.evaluate(() => window.oldInput.dispatchEvent(new Event("change")));
   assert.equal(await end.inputValue(), "PURPLE");
   assert.equal(await width.inputValue(), "7.5");
+  await button("End color: go to assignment").click();
+  assert.ok(await editor.evaluate((el) => document.activeElement === el));
+  assert.equal(await page.evaluate(() => getSelection().toString()), "PURPLE");
+  await page.mouse.move(0, 0);
+  await highlighted.waitFor({ state: "hidden" });
   assert.equal(await angle.inputValue(), "45");
   assert.deepEqual(await runs(), []);
   await button("Run").click();

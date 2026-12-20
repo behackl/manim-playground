@@ -111,7 +111,9 @@ A shared file link can select a class, e.g. `gist/#<id>/demo.py?scene=Circles`.
 
 Open **Gradient controls** in the gallery, then turn on **Run on change** to
 see the result after releasing a slider. The controls edit Python assignments
-in the editor. Undo, local drafts and downloads use that same source.
+in the editor. Hover over a control or focus it to highlight the corresponding
+line. Click its label to select the assigned value in the editor.
+Undo, local drafts and downloads use that same source.
 Share links still point to the original gist; use **Download edited .py**
 in Share to send the modified file. A shared file still needs a first Run.
 

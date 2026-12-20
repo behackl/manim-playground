@@ -3,10 +3,24 @@ import { computed, ref, watch } from "vue";
 import { parameters, replacement } from "./parameters.js";
 
 const props = defineProps({ source: String, revision: Number });
-const emit = defineEmits(["edit"]);
+const emit = defineEmits(["edit", "highlight", "jump"]);
 const fields = computed(() => parameters(props.source, import.meta.env.MANIM_COLORS));
 const preview = ref(null);
 watch(fields, () => { preview.value = null; });
+
+// Resolve the name against the current source, not a pre-edit offset.
+const hovered = ref(null), focused = ref(null);
+const active = computed(() => fields.value.find((f) => f.name === (hovered.value ?? focused.value)));
+watch(active, (field) => emit("highlight", field));
+function clearHighlight() {
+  hovered.value = focused.value = null;
+}
+watch(() => props.revision, clearHighlight);
+
+function focusField(name) {
+  if (hovered.value !== name) hovered.value = null;
+  focused.value = name;
+}
 
 // Keep the native input and its readout in sync during a drag. Only
 // "change" commits a new literal, so "input" alone never schedules a run.
@@ -27,16 +41,23 @@ function commit(field, input) {
 </script>
 
 <template>
-  <details v-if="fields.length" class="parameters" open>
+  <details v-if="fields.length" class="parameters" open @toggle="!$event.target.open && clearHighlight()">
     <summary>Parameters</summary>
     <!-- Discard open pickers on manual edits, but keep focus across keyboard steps. -->
     <div :key="revision" class="fields">
-      <label v-for="field in fields" :key="field.name">
-        <span :title="field.name">{{ field.label }}</span>
-        <select v-if="field.type === 'select'" :value="field.value" @change="commit(field, $event.target)">
+      <div v-for="field in fields" :key="field.name" class="field"
+           @pointerenter="hovered = $event.pointerType === 'touch' ? null : field.name" @pointerleave="hovered = null"
+           @focusin="focusField(field.name)" @focusout="focused = null">
+        <button type="button" class="link jump" :title="`Go to ${field.name} in the editor`"
+                :aria-label="`${field.label}: go to assignment`" @click="emit('jump', field)">
+          <span>{{ field.label }}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18" /></svg>
+        </button>
+        <select v-if="field.type === 'select'" :aria-label="field.label"
+                :value="field.value" @change="commit(field, $event.target)">
           <option v-for="option in field.options" :key="option.literal" :value="option.literal">{{ option.title }}</option>
         </select>
-        <input v-else-if="field.type === 'number'" type="number" required
+        <input v-else-if="field.type === 'number'" type="number" :aria-label="field.label" required
                :min="field.min" :max="field.max" :step="field.step" :value="field.value"
                @change="commit(field, $event.target)" />
         <input v-else :type="field.type" :aria-label="field.label" :min="field.min" :max="field.max"
@@ -44,7 +65,7 @@ function commit(field, input) {
                @input="preview = { name: field.name, text: $event.target.value }"
                @change="commit(field, $event.target)" />
         <span v-if="field.type === 'range' || field.type === 'color'" class="value">{{ display(field) }}</span>
-      </label>
+      </div>
     </div>
   </details>
 </template>
@@ -53,9 +74,11 @@ function commit(field, input) {
 .parameters { flex: none; padding: 0 13px; border-bottom: 1px solid var(--line); font-size: 13px; }
 summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 8px 0; }
 .fields { max-height: 27dvh; overflow: auto; padding: 4px 4px 8px; }
-label { display: grid; align-items: center; grid-template-columns: 31% minmax(0, 1fr) 8ch; gap: 10px;
+.field { display: grid; align-items: center; grid-template-columns: 31% minmax(0, 1fr) 8ch; gap: 10px;
   min-height: 32px; font-size: 12px; }
 span { overflow-wrap: anywhere; }
+button.jump { justify-content: flex-start; text-align: left; min-height: 28px; gap: 5px; }
+.jump svg { flex: none; width: 13px; height: 13px; color: var(--dim); }
 select, input[type=number] { grid-column: 2 / -1; width: 100%; min-width: 0; min-height: 28px;
   padding: 3px 7px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
 input[type=number]:invalid { border-color: var(--error); }

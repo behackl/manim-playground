@@ -694,6 +694,7 @@ addEventListener("popstate", onAddressChange);
         <span v-if="invalidSelection" role="alert">{{ invalidSelection }}</span>
       </div>
       <Parameters v-if="!picking" :key="`params-${scene.id}`" :source="code" :revision="editRevision"
+                  @highlight="editor.highlightParameter($event)" @jump="editor.goToParameter($event)"
                   @edit="(field, insert) => editor.parameter(field, insert)" />
       <div id="editor" ref="editorEl" v-show="!remote || remote.state === 'ready'"></div>
       <span class="sr-only" id="editor-tab">Tab completes or indents. Press Escape then Tab to leave the editor.</span>

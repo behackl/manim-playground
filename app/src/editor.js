@@ -46,6 +46,24 @@ async function complete(context) {
   };
 }
 
+// A parameter preview is just a line decoration. Only an explicit jump
+// changes the editor's selection or scroll position.
+const highlightParameter = StateEffect.define();
+const parameterLine = StateField.define({
+  create: () => Decoration.none,
+  update(marks, tr) {
+    if (tr.docChanged) return Decoration.none;
+    for (const effect of tr.effects) {
+      if (!effect.is(highlightParameter)) continue;
+      if (effect.value == null) return Decoration.none;
+      const line = tr.state.doc.lineAt(effect.value);
+      return Decoration.set(Decoration.line({ class: "cm-parameter-line" }).range(line.from));
+    }
+    return marks;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
 // -- the error of the last run, at its line -----------------------------------------
 // A tinted line, a caret mark for syntax errors, and the message below the
 // line. Editing removes it: the code it was about has changed.
@@ -143,7 +161,7 @@ export function createEditor(parent, { doc, onChange, onRun }) {
     // Python is indented by four spaces (PEP 8, and the examples).
     indentUnit.of("    "),
     pythonLanguage.data.of({ autocomplete: complete }),
-    errorField,
+    errorField, parameterLine,
     // basicSetup also binds Mod-Enter (insert a blank line). Run takes priority.
     Prec.high(keymap.of([{ key: "Mod-Enter", run: () => { onRun(); return true; } }])),
   ];
@@ -173,6 +191,14 @@ export function createEditor(parent, { doc, onChange, onRun }) {
     replace(text) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text },
                       selection: { anchor: 0 }, scrollIntoView: true, userEvent: "reset" });
+    },
+    highlightParameter(field) {
+      view.dispatch({ effects: highlightParameter.of(field?.from) });
+    },
+    goToParameter({ from, to }) {
+      view.dispatch({ selection: { anchor: from, head: to },
+                      effects: EditorView.scrollIntoView(from, { y: "center" }) });
+      view.focus();
     },
     parameter({ from, to, literal }, insert) {
       if (view.state.doc.sliceString(from, to) !== literal) return;
