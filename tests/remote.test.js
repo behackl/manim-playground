@@ -121,6 +121,20 @@ test("a missing or mismatched revision never opens a different file", async () =
   assert.equal((await fetchGist(ID, raw, pinned)).revision, latest.history[0].version);
 });
 
+test("feedback in pyproject.toml is optional and HTTPS only", async () => {
+  const config = (url) => `[tool.manim-playground]\nfeedback-url = "${url}"`;
+  const load = (content) => fetchGist(ID, async () => respond(200, {
+    files: { "pyproject.toml": { filename: "pyproject.toml", content }, "a.py": { filename: "a.py", content: "pass" } },
+  }));
+  assert.equal((await load(config("https://example.org/review"))).feedback.href, "https://example.org/review");
+  for (const text of [undefined, "[bad", config("javascript:alert(1)"), config("http://example.org"),
+                      config("https://name:secret@example.org"), config("/local")]) {
+    const gist = await load(text);
+    assert.equal(gist.feedback, null);
+    assert.equal(gist.files[0].name, "a.py");
+  }
+});
+
 test("gist errors are for people", async () => {
   await assert.rejects(fetchGist(ID, async () => respond(404, {})), (e) => e instanceof FetchError && /no gist/.test(e.message));
   const reset = String(Math.floor(Date.now() / 1000) + 600);

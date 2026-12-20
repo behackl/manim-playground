@@ -137,6 +137,19 @@ For a specific revision, paste the revision page from GitHub. Raw URLs can
 contain file hashes rather than revision IDs; a file hash can only be resolved
 when the same file still matches the latest gist.
 
+To invite feedback, add an optional `pyproject.toml` to the gist:
+
+```toml
+[tool.manim-playground]
+feedback-url = "https://github.com/owner/repo/discussions/123"
+```
+
+**Share & feedback** shows the destination host before opening the HTTPS link.
+**Copy scene details** includes the original file link, local edit status,
+builds, renderer and playback time when available. It does not include edited
+code or post anything. Older artifact bundles without a recorded Manim revision
+show the local checkout revision labelled as such.
+
 ## Deploy
 
 ```sh

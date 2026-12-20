@@ -36,6 +36,10 @@ const gist = {
   description: "Exploring Paint", owner: { login: "artist" }, history: [{ version: first }],
   files: Object.fromEntries([...files].reverse().map((file) => [file.filename, file])),
 };
+gist.files["pyproject.toml"] = {
+  filename: "pyproject.toml",
+  content: '[tool.manim-playground]\nfeedback-url = "https://example.org/review"',
+};
 const browser = await chromium.launch({
   executablePath: process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   args: ["--enable-unsafe-webgpu", "--enable-features=Vulkan"],
@@ -129,12 +133,19 @@ try {
   await button("Previous").click();
   await checkFile(0);
   await screenshot("draft");
-  await button("Share").click();
+  await button("Share & feedback").click();
+  assert.equal(await page.getByRole("link", { name: /Give feedback · example.org/ }).getAttribute("href"),
+               "https://example.org/review");
   await button("Copy latest link").click();
   assert.equal(await page.evaluate(() => window.copied), `${url}/${names[0]}`);
   await button("Copy permanent link").click();
   const pin = await page.evaluate(() => window.copied);
   assert.equal(pin, `${url}@${first}/${names[0]}`);
+  await button("Copy scene details").click();
+  const report = await page.evaluate(() => window.copied);
+  assert.ok(report.startsWith(pin + "\nModified locally: yes"));
+  assert.match(report, /Playground: .+\nManim: .+\nRenderer: WebGPU/);
+  assert.doesNotMatch(report, /# local edit|Time:/);
   await screenshot("share");
   await page.keyboard.press("Escape");
   await button("Reset").click();
@@ -155,6 +166,11 @@ try {
   assert.ok(await page.locator("#source-note").isHidden());
   await page.locator(".spinner").waitFor({ state: "hidden" });
   await screenshot("phone-preview");
+  await button("Share & feedback").click();
+  await button("Copy scene details").click();
+  assert.match(await page.evaluate(() => window.copied), /Time: [0-9.]+ s/);
+  await screenshot("phone-share");
+  await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1280, height: 800 });
   await screenshot("rendered");
   await page.evaluate(() => { window.holdRun = true; });

@@ -6,6 +6,9 @@ const props = defineProps({
   source: { type: Object, required: true },
   pinned: Boolean,
   modified: Boolean,
+  feedback: URL,
+  renderer: Boolean,
+  position: Number,
 });
 const dialog = ref(null);
 const copied = ref("");
@@ -15,6 +18,19 @@ const links = computed(() => {
   if (props.source.revision) items.push({ title: "Permanent", url: link(props.source.revision) });
   return items;
 });
+const details = ref("");
+function open() {
+  // Snapshot the playhead on open, not while the visitor is selecting text.
+  details.value = [
+    link(props.source.revision),
+    `Modified locally: ${props.modified ? "yes" : "no"}`,
+    `Playground: ${import.meta.env.PLAYGROUND_BUILD}`,
+    `Manim: ${import.meta.env.MANIM_BUILD}`,
+    `Renderer: WebGPU (wgpu)${props.renderer ? "" : " — not initialized"}`,
+    props.position != null && `Time: ${props.position.toFixed(2)} s`,
+  ].filter(Boolean).join("\n");
+  dialog.value.showModal();
+}
 async function copy(field) {
   field.select();
   try {
@@ -28,7 +44,9 @@ async function copy(field) {
 </script>
 
 <template>
-  <button type="button" class="share" aria-haspopup="dialog" @click="dialog.showModal()">Share</button>
+  <button type="button" class="share" aria-haspopup="dialog" @click="open">
+    {{ feedback ? "Share & feedback" : "Share" }}
+  </button>
   <dialog ref="dialog" aria-labelledby="share-heading" @close="copied = ''">
     <header>
       <h2 id="share-heading">Share {{ source.file ? "scene" : "collection" }}</h2>
@@ -43,7 +61,16 @@ async function copy(field) {
       <button type="submit" :aria-label="`Copy ${item.title.toLowerCase()} link`">Copy</button>
     </form>
     <p>Latest follows changes on GitHub. A permanent link pins the source, not the playground runtime.</p>
+    <form v-if="source.file" class="details" @submit.prevent="copy($event.target.elements.details)">
+      <label>Scene details
+        <textarea name="details" readonly rows="7" :value="details" @focus="$event.target.select()"></textarea>
+      </label>
+      <button type="submit">Copy scene details</button>
+    </form>
     <p role="status">{{ copied }}</p>
+    <a v-if="feedback" :href="feedback.href" target="_blank" rel="noopener noreferrer">
+      Give feedback · {{ feedback.host }} ↗
+    </a>
   </dialog>
 </template>
 
@@ -56,7 +83,10 @@ header, .row { display: flex; align-items: center; justify-content: space-betwee
 header h2 { font-weight: 700; font-size: 17px; }
 .row { margin-top: 12px; align-items: flex-end; }
 label { font-weight: 600; min-width: 0; flex: 1; }
-input { display: block; width: 100%; padding: 6px; margin-top: 4px; background: var(--editor);
+a { display: block; margin-top: 12px; color: var(--accent); overflow-wrap: anywhere; text-decoration: underline; }
+.details { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+textarea { resize: vertical; margin-bottom: 8px; overflow-wrap: anywhere; }
+input, textarea { display: block; width: 100%; padding: 6px; margin-top: 4px; background: var(--editor);
   font: 12px/1.6 ui-monospace, monospace; border: 1px solid var(--line); border-radius: 6px; }
 p { margin-top: 10px; color: var(--dim); }
 </style>

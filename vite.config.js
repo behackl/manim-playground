@@ -1,9 +1,25 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { build, defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
 
 const app = resolve(import.meta.dirname, "app");
+
+function revision(dir) {
+  try {
+    const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe" }).trim();
+    const commit = git("rev-parse", "--short=12", "HEAD");
+    return git("status", "--porcelain", "--untracked-files=no") ? commit + "-dirty" : commit;
+  } catch {
+    return "unknown";
+  }
+}
+
+// Artifacts may come from MANIM_DIR rather than the pinned submodule.
+const manifest = resolve(app, "public/artifacts.json");
+const artifacts = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")) : {};
 
 // MathJax for the Python worker, as one self-contained file (assets/mathjax.js)
 // that the worker imports by URL on first use. Bundled with the worker, it
@@ -35,6 +51,11 @@ function mathjaxBundle() {
 // and its data follows in the hash, so the server needs no routing rules.
 export default defineConfig({
   root: app,
+  define: {
+    "import.meta.env.PLAYGROUND_BUILD": JSON.stringify(revision(import.meta.dirname)),
+    "import.meta.env.MANIM_BUILD": JSON.stringify(artifacts.manimRevision ??
+      revision(resolve(import.meta.dirname, "vendor/manim")) + " (checkout)"),
+  },
   base: "/manim/web/",
   plugins: [vue(), tailwindcss(), mathjaxBundle()],
   optimizeDeps: {

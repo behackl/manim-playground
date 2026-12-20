@@ -1,3 +1,5 @@
+import { parse } from "smol-toml";
+
 // Scenes from GitHub: gists and files in repositories. Both pages take their
 // address in the hash, which never reaches our server:
 //
@@ -135,6 +137,20 @@ export class FetchError extends Error {
 // Big enough for any scene; keeps a mistaken link to a dataset from filling the editor.
 const MAX_BYTES = 1_000_000;
 
+// Optional metadata must never prevent a gist from opening. Don't make any
+// extra requests for a config file or follow the author's link automatically.
+function feedbackUrl(file) {
+  if (file?.truncated || !file?.content || file.content.length > 65536) return null;
+  try {
+    const value = parse(file.content).tool?.["manim-playground"]?.["feedback-url"];
+    if (typeof value !== "string") return null;
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A gist and its current revision, with the Python files in reading order.
  * Errors are FetchErrors with a message for people.
@@ -158,6 +174,7 @@ export async function fetchGist(id, fetcher = fetch, { revision, file: requested
     revision: gist.history?.[0]?.version ?? revision ?? null,
     owner: gist.owner?.login ?? null,
     description: gist.description || "",
+    feedback: feedbackUrl(gist.files?.["pyproject.toml"]),
     files,
     url: gist.html_url,
   };

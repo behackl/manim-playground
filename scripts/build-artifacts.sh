@@ -52,7 +52,10 @@ mkdir -p "$out/wheels"
 python3 -m pip download --quiet --only-binary=:all: --no-deps --python-version 3.14 --platform any \
     --dest "$out/wheels" -r "$root/scripts/wheels.txt"
 deps=$(cd "$out/wheels" && ls *.whl | sed 's/.*/"&"/' | paste -sd, -)
-printf '{ "wheel": "%s", "dependencies": [%s] }\n' "$(basename "$wheel")" "$deps" > "$out/artifacts.json"
+revision=$(git -C "$manim" rev-parse --short=12 HEAD)
+if ! git -C "$manim" diff --quiet HEAD; then revision="$revision-dirty"; fi
+printf '{ "manimRevision": "%s", "wheel": "%s", "dependencies": [%s] }\n' \
+    "$revision" "$(basename "$wheel")" "$deps" > "$out/artifacts.json"
 cp "$fonts/Inter-VariableFont_opsz,wght.ttf" "$out/fonts/Inter.ttf"
 cp "$fonts/Inter-Italic-VariableFont_opsz,wght.ttf" "$out/fonts/Inter-Italic.ttf"
 curl -fsSL https://raw.githubusercontent.com/rsms/inter/master/LICENSE.txt > "$out/fonts/Inter-LICENSE.txt"

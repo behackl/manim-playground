@@ -29,6 +29,7 @@
     "mathjax-full": "3.2.2",
     "mediabunny": "^1.66.5",
     "pyodide": "314.0.8",
+    "smol-toml": "^1.9.1",
     "vue": "^3.5.47"
   },
   "devDependencies": {

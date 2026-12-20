@@ -542,7 +542,7 @@ addEventListener("popstate", onAddressChange);
   <div v-if="picking" class="scene-bar">
     <h2 class="scene-name">{{ remote.state === "choose" ? "Choose a scene" : "Open from GitHub" }}</h2>
     <Share v-if="remote.gist" :source="{ kind: 'gist', id: remote.gist.id, revision: remote.gist.revision }"
-           :pinned="remote.gist.pinned" />
+           :pinned="remote.gist.pinned" :feedback="remote.gist.feedback" />
   </div>
   <div v-else class="scene-bar">
     <form v-if="renaming" class="rename" @submit.prevent="finishRename(true)">
@@ -561,7 +561,8 @@ addEventListener("popstate", onAddressChange);
       <span aria-live="polite">{{ draftNote }}</span>
     </span>
     <Share v-if="origin?.kind === 'gist'" :key="scene.id" :source="origin" :pinned="remote?.gist?.pinned"
-           :modified="modified" />
+           :modified="modified" :feedback="remote?.gist?.feedback" :renderer="!!stage"
+           :position="shownSource !== null && !playback?.live ? playback.position : null" />
     <div v-if="example" class="menu">
       <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
               :aria-expanded="openMenu === 'scene'" @click="toggleMenu('scene')">
