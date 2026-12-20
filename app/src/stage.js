@@ -214,6 +214,7 @@ export async function createStage(canvas, python, { onError }) {
   }
 
   // -- the frame loop -----------------------------------------------------------
+  const packetInfo = () => `${scene} · packet ${shown + 1}/${packets.length}${summary}`;
   let closed = false;
   async function tick(now) {
     if (closed) return;
@@ -241,7 +242,7 @@ export async function createStage(canvas, python, { onError }) {
         await exclusive(() => showFrame(index));
         if (current === generation && wanted === null && !state.building && !live) {
           setPosition(time);
-          state.info = `${scene} · packet ${shown + 1}/${packets.length}${summary}`;
+          state.info = packetInfo();
         }
       } catch (error) { if (current === generation) fail(error); }
     }
@@ -291,6 +292,8 @@ export async function createStage(canvas, python, { onError }) {
       const frame = Math.floor(state.position * state.timeline.frame_rate + 1e-8);
       await exclusive(() => showFrame(packetAt(spans, frame)));
       if (current !== generation) return null;
+      // A paused rerender may never reach tick's playback branch.
+      state.info = packetInfo();
       state.building = false;
       if (interactive) await startLive();
       else setPlaying(play);
