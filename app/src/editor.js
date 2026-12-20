@@ -137,7 +137,8 @@ export function createEditor(parent, { doc, onChange, onRun }) {
     // Completion loads on first use of the editor (python.worker.js).
     EditorView.domEventHandlers({ focus: () => completion.warmUp(), keydown: () => completion.warmUp() }),
     EditorView.updateListener.of((update) => {
-      if (update.docChanged) onChange(update.state.doc.toString());
+      if (update.docChanged) onChange(update.state.doc.toString(),
+        update.transactions.some((tr) => tr.isUserEvent("parameter")));
     }),
     // Python is indented by four spaces (PEP 8, and the examples).
     indentUnit.of("    "),
@@ -172,6 +173,10 @@ export function createEditor(parent, { doc, onChange, onRun }) {
     replace(text) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text },
                       selection: { anchor: 0 }, scrollIntoView: true, userEvent: "reset" });
+    },
+    parameter({ from, to, literal }, insert) {
+      if (view.state.doc.sliceString(from, to) !== literal) return;
+      view.dispatch({ changes: { from, to, insert }, userEvent: "parameter" });
     },
     code: () => view.state.doc.toString(),
     /** Marks `error` ({ line, column, message }) and scrolls to it; null clears. */

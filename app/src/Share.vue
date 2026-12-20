@@ -10,6 +10,7 @@ const props = defineProps({
   renderer: Boolean,
   position: Number,
 });
+const emit = defineEmits(["download"]);
 const dialog = ref(null);
 const copied = ref("");
 const link = (revision) => new URL(import.meta.env.BASE_URL + sourcePath({ ...props.source, revision }), location.href).href;
@@ -52,7 +53,9 @@ async function copy(field) {
       <h2 id="share-heading">Share {{ source.file ? "scene" : "collection" }}</h2>
       <button type="button" class="icon" aria-label="Close" @click="dialog.close()">×</button>
     </header>
-    <p v-if="modified"><strong>Original links only.</strong> Your local edits are not included.</p>
+    <p v-if="modified"><strong>Original links only.</strong> Your local edits are not included.
+      <button type="button" class="link" @click="emit('download')">Download edited .py</button>
+    </p>
     <p v-if="pinned">Viewing revision <code>{{ source.revision.slice(0, 7) }}</code>.</p>
     <form v-for="item in links" :key="item.title" class="row" @submit.prevent="copy($event.target.elements.link)">
       <label>{{ item.title }}

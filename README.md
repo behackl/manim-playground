@@ -52,6 +52,7 @@ pnpm test              # unit tests (timeline, scenes, GitHub links)
 pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm dev
 pnpm test:collections  # Chrome with WebGPU and a mock gist; needs pnpm dev
 pnpm test:editor       # rerenders and editing in Chrome; needs pnpm dev
+pnpm test:parameters   # pilot controls in Chrome; needs pnpm dev
 ```
 
 `test:examples` takes `--url` (default the dev server), `--out` (default
@@ -105,6 +106,28 @@ then press Run. The default is still the last scene. The picker looks for
 top-level classes whose bases end in `Scene` or inherit from a class it
 recognizes. It doesn't execute Python to find aliases or dynamic definitions.
 A shared file link can select a class, e.g. `gist/#<id>/demo.py?scene=Circles`.
+
+## Prototype: parameter controls
+
+Open **Gradient controls** in the gallery, then turn on **Run on change** to
+see the result after releasing a slider. The controls edit Python literals
+in the editor. Undo, local drafts and downloads use that same source.
+Share links still point to the original gist; use **Download edited .py**
+in Share to send the modified file. A shared file still needs a first Run.
+
+The prototype understands a subset of [Colab Forms](https://colab.research.google.com/notebooks/snippets/forms.ipynb).
+Use a single top-level assignment per variable:
+
+```python
+angle = 30  # @param {type: "slider", min: 0, max: 360, step: 15}
+opacity = 0.9  # @param {type: "slider", min: 0, max: 1, step: 0.05}
+start_color = "#FF785A"  # @param {type: "string"}
+show_stroke = True  # @param {type: "boolean"}
+```
+
+Slider values must lie on a step (default 1) starting from the minimum.
+The playground displays six-digit hex strings as color pickers. Other
+strings, expressions and unsupported annotations remain ordinary code.
 
 ## Collections
 

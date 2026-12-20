@@ -9,6 +9,8 @@ const thumbnails = import.meta.glob("./thumbnails/*.webp", { query: "?url", impo
 const LIST = [
   { id: "shapes_and_transforms", title: "Shapes and transforms", tag: "Basics",
     description: "Create, rotate and transform a square into a circle.", thumbnailAt: 0.45 },
+  { id: "gradient_controls", title: "Gradient controls", tag: "Paint",
+    description: "Change a gradient’s direction, opacity and color with the parameter controls." },
   { id: "text", title: "Text", tag: "Text",
     description: "Text with colored words, a slanted line and a counter." },
   { id: "equations", title: "Equations", tag: "Text",

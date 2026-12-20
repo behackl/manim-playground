@@ -1,0 +1,94 @@
+// Run the pilot as a shared scene, with real CodeMirror, Jedi and Manim.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright-core";
+
+const base = process.argv[2] ?? "http://localhost:5173/manim/web/";
+const source = await readFile("app/src/examples/gradient_controls.py", "utf8");
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  args: ["--enable-unsafe-webgpu", "--enable-features=Vulkan"],
+});
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.route("https://api.github.com/gists/abcd1", (route) => route.fulfill({ json: {
+    files: [{ filename: "gradient.py", content: source }],
+  } }));
+  await page.addInitScript(() => {
+    window.runs = [];
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message.type === "run") window.runs.push(message.code);
+      return send.call(this, message, ...args);
+    };
+  });
+  const runs = () => page.evaluate(() => window.runs);
+  const angle = page.getByRole("slider", { name: "angle" });
+  const stroke = page.getByRole("checkbox", { name: "show_stroke" });
+  const editor = page.locator(".cm-content");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const idle = async () => {
+    await page.locator("#run:enabled").waitFor({ timeout: 180_000 });
+    assert.equal(await page.locator("#log").textContent(), "");
+  };
+  await page.goto(`${base}gist/#abcd1/gradient.py`);
+  await idle();
+  await angle.press("ArrowRight");
+  await angle.press("ArrowRight");
+  assert.equal(await angle.inputValue(), "60");
+  assert.ok(await angle.evaluate((el) => document.activeElement === el));
+  await editor.press("ControlOrMeta+z");
+  assert.equal(await angle.inputValue(), "45");
+  await stroke.uncheck();
+  await page.getByLabel("start_color").fill("#feac10");
+  const edited = source.replace("angle = 30", "angle = 45").replace("True", "False").replace("#FF785A", "#feac10");
+  await button("Share").click();
+  const download = page.waitForEvent("download");
+  await button("Download edited .py").click();
+  const file = await download;
+  await file.saveAs("test-results/parameters/gradient.py");
+  assert.equal(await readFile(await file.path(), "utf8"), edited);
+  await page.keyboard.press("Escape");
+  await button("Reset").click();
+  assert.ok(await stroke.isChecked());
+  assert.equal(await angle.inputValue(), "30");
+
+  // A stale event from an open picker must not overwrite newly typed code.
+  await angle.evaluate((el) => {
+    window.oldInput = el;
+    el.value = "180";
+    el.dispatchEvent(new Event("input"));
+  });
+  await editor.press("ControlOrMeta+a");
+  await page.keyboard.insertText("# moved\n" + edited);
+  await page.evaluate(() => window.oldInput.dispatchEvent(new Event("change")));
+  assert.equal(await angle.inputValue(), "45");
+  assert.deepEqual(await runs(), []);
+  await button("Run").click();
+  await idle();
+  assert.deepEqual(await runs(), ["# moved\n" + edited]);
+  await angle.press("ArrowRight");
+  await page.waitForTimeout(650);
+  assert.equal((await runs()).length, 1);
+  await page.getByLabel("Run on change").check();
+  const box = await angle.boundingBox();
+  await page.mouse.move(box.x + 10, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 10 });
+  await page.waitForTimeout(650);
+  assert.equal((await runs()).length, 1);
+  await page.mouse.up();
+  await page.waitForFunction(() => window.runs.length === 2);
+  await idle();
+  assert.match((await runs())[1], /angle = 360/);
+  await page.screenshot({ path: "test-results/parameters/desktop.png" });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.screenshot({ path: "test-results/parameters/phone.png", fullPage: true });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+  assert.deepEqual(errors, []);
+  console.log("Parameter edits, undo, download, review and Run on change passed.");
+} finally {
+  await browser.close();
+}

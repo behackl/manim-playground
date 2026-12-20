@@ -15,6 +15,7 @@ import { encodeVideo, videoFormat } from "./video.js";
 import { setTheme, themeChoice } from "./theme.js";
 import CollectionNav from "./CollectionNav.vue";
 import Gallery from "./Gallery.vue";
+import Parameters from "./Parameters.vue";
 import Share from "./Share.vue";
 import Spinner from "./Spinner.vue";
 import Timeline from "./Timeline.vue";
@@ -74,7 +75,9 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const runKey = isMac ? "⌘ ↵" : "Ctrl ↵";
 const modKey = isMac ? "⌘" : "Ctrl+";
 
-function onEdit(text) {
+const editRevision = ref(0);
+function onEdit(text, fromParameter) {
+  if (!fromParameter) editRevision.value++;
   code.value = text;
   scenes.update(text, candidates.value);
   // Undo or Reset can restore code the visitor removed before their first Run.
@@ -590,7 +593,7 @@ addEventListener("popstate", onAddressChange);
       <span aria-live="polite">{{ draftNote }}</span>
     </span>
     <Share v-if="origin?.kind === 'gist'" :key="scene.id" :source="shareSource" :pinned="remote?.gist?.pinned"
-           :modified="modified" :feedback="remote?.gist?.feedback" :renderer="!!stage"
+           :modified="modified" :feedback="remote?.gist?.feedback" :renderer="!!stage" @download="downloadCode"
            :position="shownSource !== null && !playback?.live ? playback.position : null" />
     <div v-if="example" class="menu">
       <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
@@ -690,6 +693,8 @@ addEventListener("popstate", onAddressChange);
         </label>
         <span v-if="invalidSelection" role="alert">{{ invalidSelection }}</span>
       </div>
+      <Parameters v-if="!picking" :key="`params-${scene.id}`" :source="code" :revision="editRevision"
+                  @edit="(field, insert) => editor.parameter(field, insert)" />
       <div id="editor" ref="editorEl" v-show="!remote || remote.state === 'ready'"></div>
       <span class="sr-only" id="editor-tab">Tab completes or indents. Press Escape then Tab to leave the editor.</span>
       <div class="editor-foot">
