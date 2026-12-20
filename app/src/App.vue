@@ -187,7 +187,8 @@ const remote = ref(null); // { state: "loading" | "choose" | "ready" | "error", 
 let gistCache = null;
 const picking = computed(() => !!remote.value && remote.value.state !== "ready");
 const modified = computed(() => scene.value?.original != null && scene.value.original !== code.value);
-const untrusted = computed(() => scene.value?.trusted === false && (!remote.value || remote.value.state === "ready"));
+const firstRun = computed(() => remote.value?.state === "ready" && shownSource.value === null);
+const review = computed(() => firstRun.value || (!picking.value && scene.value?.trusted === false));
 const origin = computed(() => scene.value?.origin ?? null);
 const originLabel = computed(() => origin.value && sourceLabel(origin.value));
 const originUrl = computed(() => origin.value && sourceUrl(origin.value));
@@ -355,8 +356,7 @@ async function run({ interactive = false } = {}) {
 // building, a restart after Stop. Short builds don't flash it.
 const spinnerDelayed = ref(false);
 let spinnerTimer = 0;
-const spinnerWanted = computed(() => (statusState.value === "loading" && remote.value?.state !== "choose"
-    && remote.value?.state !== "error") || restarting.value
+const spinnerWanted = computed(() => (statusState.value === "loading" && !remote.value) || restarting.value
   || playback.value?.building || playback.value?.stalled);
 watch(spinnerWanted, (on) => {
   clearTimeout(spinnerTimer);
@@ -432,19 +432,23 @@ onMounted(async () => {
   const started = performance.now();
   // Python loads in its worker while the player starts here.
   python = startPython((text) => setStatus("loading", text), (text) => setStatus("building", text));
+  // Python can fail before the GPU is ready. Observe that rejection now,
+  // even when renderer startup also fails.
+  const runtimeError = python.ready.then(() => null, (error) => error);
   try {
     stage.value = await createStage(canvas.value, python, {
       // A stopped run's error is not one: stop() reports it.
       onError: (message) => { if (!message.includes(Stopped.name)) showError(message); },
     });
   } catch (error) {
+    python.close();
     setStatus("error", "Could not start the WebGPU renderer.", "Could not start the WebGPU renderer.");
     log.value = String(error);
     return;
   }
-  try {
-    await python.ready;
-  } catch (error) {
+  const error = await runtimeError;
+  if (error) {
+    python.close();
     setStatus("error", "Could not load the Python runtime.", "Could not load the Python runtime.");
     log.value = String(error);
     return;
@@ -545,12 +549,20 @@ addEventListener("popstate", onAddressChange);
           {{ restarting ? "Restarting…" : "Stop" }}
         </button>
         <button v-else id="run" type="button" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter"
-                :disabled="busy || picking" @click="run()">
+                :aria-describedby="review ? 'source-note' : undefined" :disabled="busy || picking" @click="run()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="M8 5v14l11-7z" /></svg>
           Run
         </button>
       </div>
-      <div v-if="remote && remote.state !== 'ready'" class="remote" :data-state="remote.state">
+      <div v-if="review" id="source-note" class="trust" role="note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4m0 3h.01" /></svg>
+        <span>
+          From <a :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><template
+            v-if="remote?.owner"> by @{{ remote.owner }}</template>.
+          Review the code before pressing Run. This Python can access the page.
+        </span>
+      </div>
+      <div v-if="picking" class="remote" :data-state="remote.state">
         <template v-if="remote.state === 'loading'">
           <Spinner :label="`Loading ${remote.label}…`" />
         </template>
@@ -591,25 +603,18 @@ addEventListener("popstate", onAddressChange);
           {{ copied === scene.id ? "Original link copied" : "Copy original link" }}
         </button>
       </div>
-      <div v-if="untrusted" class="trust" role="note">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4m0 3h.01" /></svg>
-        <span>
-          From <a :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><template
-            v-if="remote?.owner"> by @{{ remote.owner }}</template>.
-          Read the code, then press Run: it runs with access to this page.
-        </span>
-      </div>
       <div id="editor" ref="editorEl" v-show="!remote || remote.state === 'ready'"></div>
       <div class="editor-foot">
         <span class="shortcut"><kbd>{{ runKey }}</kbd> run<span class="dot">·</span><kbd>{{ modKey }}O</kbd> open<span class="dot">·</span><kbd>{{ modKey }}⇧N</kbd> new</span>
       </div>
     </section>
-    <section class="panel scene" :class="{ empty: remote && shownSource === null }" aria-labelledby="preview-heading">
+    <section class="panel scene" :class="{ empty: firstRun || picking }" aria-labelledby="preview-heading">
       <div class="panel-head">
         <div class="panel-label"><h2 id="preview-heading">Preview</h2></div>
         <div class="head-tools">
           <span v-if="stale" id="stale">Code changed · run to update</span>
-          <div class="menu">
+          <button v-if="firstRun" type="button" @click="downloadCode">Download .py</button>
+          <div v-else class="menu">
             <button id="download" type="button" aria-haspopup="menu" :aria-expanded="openMenu === 'download'"
                     :disabled="picking" @click="toggleMenu('download')">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>
@@ -631,7 +636,17 @@ addEventListener("popstate", onAddressChange);
       </div>
       <div id="stage">
         <Transition name="fade"><Spinner v-if="spinner" :label="spinner" /></Transition>
-        <div v-if="shownSource === null && !spinner" class="stage-empty">
+        <div v-if="firstRun && !spinner" class="first-run">
+          <div>
+            <h3>{{ displayName(scene) }}</h3>
+            <p v-if="!ready && statusState === 'error'">
+              Preview unavailable. You can still read, edit and download the Python file.
+            </p>
+            <p v-else>Press <strong>Run</strong> in the code panel to build and play this scene in your browser.</p>
+            <button type="button" @click="editor.focus()">Review code</button>
+          </div>
+        </div>
+        <div v-else-if="shownSource === null && !spinner" class="stage-empty">
           <span v-if="remote?.state === 'choose'">Pick a scene to see it here</span>
           <span v-else-if="!picking && ready">Press Run to preview this scene</span>
           <span v-else-if="!picking && statusState === 'error'">Preview unavailable</span>
@@ -668,7 +683,7 @@ addEventListener("popstate", onAddressChange);
       </div>
       <Timeline :timeline="playback?.timeline" :position="playback?.position ?? 0"
                 :enabled="!!playback?.canSeek" @seek="stage.seek($event)" />
-      <div class="status-line" :data-state="statusState">
+      <div class="status-line" :data-state="statusState" :aria-live="firstRun ? 'polite' : 'off'">
         <span class="lamp" aria-hidden="true"></span><span id="status">{{ statusText }}</span>
       </div>
       <div class="sr-only" role="status">{{ announcement }}</div>

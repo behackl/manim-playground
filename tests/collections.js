@@ -1,6 +1,7 @@
 // Exercise a gist against the real player and Python worker without using GitHub.
 // node tests/collections.js [URL]  (default: pnpm dev)
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 
 const base = process.argv[2] ?? "http://localhost:5173/manim/web/";
@@ -54,6 +55,10 @@ try {
     window.runs = 0;
     navigator.clipboard.writeText = async (text) => { window.copied = text; };
     Worker.prototype.postMessage = function (message, ...args) {
+      if (message.type === "ready") {
+        window.start = () => send.call(this, message, ...args);
+        return;
+      }
       if (message.type === "run") {
         window.runs++;
         if (window.holdRun) {
@@ -85,6 +90,18 @@ try {
   await page.goto(`${url}/2%20gradients.py`);
   await checkFile(1);
   const instructions = page.locator(".instructions p");
+  await page.waitForFunction(() => window.start !== undefined);
+  assert.ok(await button("Run").isDisabled());
+  assert.ok(await page.locator(".status-line[data-state=loading]").isVisible());
+  await button("Review code").focus();
+  await page.keyboard.press("Enter");
+  assert.ok(await editor.evaluate((el) => el === document.activeElement));
+  await page.setViewportSize({ width: 375, height: 800 });
+  assert.ok(await button("Run").evaluate((el) => el.getBoundingClientRect().bottom < innerHeight));
+  assert.ok(await page.locator("#source-note").isVisible());
+  await screenshot("loading");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => window.start());
   assert.equal(await instructions.textContent(), '<img src="no.png"> is plain text.');
   assert.equal(await instructions.locator("img").count(), 0);
   assert.match(await editor.textContent(), /#!\/usr\/bin\/env python/);
@@ -92,6 +109,7 @@ try {
   assert.ok(await instructions.isHidden());
   await ready();
   assert.equal(await page.evaluate(() => window.runs), 0);
+  await screenshot("ready");
   await button("Previous").focus();
   await page.keyboard.press("Enter");
   await checkFile(0);
@@ -123,9 +141,14 @@ try {
   await page.locator(".file-list button").first().click();
   assert.match(await editor.textContent(), /local edit/);
   assert.equal(await page.evaluate(() => window.runs), 0);
+  await page.setViewportSize({ width: 375, height: 800 });
   await button("Run").click();
   await ready();
   assert.ok(await preview.isVisible());
+  assert.ok(await page.locator("#source-note").isHidden());
+  await page.locator(".spinner").waitFor({ state: "hidden" });
+  await screenshot("phone-preview");
+  await page.setViewportSize({ width: 1280, height: 800 });
   await screenshot("rendered");
   await page.evaluate(() => { window.holdRun = true; });
   await button("Run").click();
@@ -145,15 +168,30 @@ try {
   assert.equal(requests, 1);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("manim.playground.scenes.v1")).list.length), 1);
 
+  // Repository links also show instructions and keep the code if startup fails.
+  await page.route(/\/python\.worker[^/]*\.js/, (route) => route.fulfill({
+    contentType: "text/javascript", body: 'onmessage = () => postMessage({type:"failed", error:"Offline"});',
+  }));
+  await page.route("https://raw.githubusercontent.com/artist/demo/main/colors.py",
+    (route) => route.fulfill({ body: files[0].content }));
+  await page.goto(`${base}gh/#artist/demo/main/colors.py`);
+  await page.waitForFunction(() => window.start !== undefined);
+  await page.evaluate(() => window.start());
+  await page.locator(".status-line[data-state=error]").waitFor();
+  assert.match(await page.locator("#status").textContent(), /Python runtime/);
+  assert.match(await instructions.textContent(), /changing RED/);
+  assert.ok(await button("Download .py").isEnabled());
+  assert.equal(await page.evaluate(() => window.runs), 0);
+
   // A new revision, even with the same filename, is a fresh, untrusted source.
   await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
   gist.history[0].version = "second";
   files[0].content = files[0].content.replace("Try changing RED to BLUE.", "Try changing RED to BLUE.\n".repeat(40));
-  await page.reload();
+  await page.goto(`${url}/${names[0]}`);
   await checkFile(0);
   await page.locator(".trust").waitFor();
   assert.doesNotMatch(await editor.textContent(), /local edit/);
-  await page.setViewportSize({ width: 375, height: 800 });
+  await page.setViewportSize({ width: 375, height: 950 });
   await page.locator(".spinner").waitFor({ state: "hidden" });
   await screenshot("phone");
   assert.match(await editor.textContent(), /class Example0/);
@@ -161,7 +199,10 @@ try {
   assert.match(await editor.textContent(), /Predict the result/);
   assert.ok(await instructions.evaluate((el) => el.scrollHeight > el.clientHeight));
   assert.ok(await page.locator("#editor").evaluate((el) => el.clientHeight >= 250));
-  assert.ok(await button("Download").isEnabled());
+  const downloaded = page.waitForEvent("download");
+  await button("Download .py").click();
+  const file = await downloaded;
+  assert.equal(await readFile(await file.path(), "utf8"), files[0].content);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.addInitScript(() => {
     for (const key of ["sessionStorage", "localStorage"]) {
@@ -182,8 +223,13 @@ try {
   await page.reload();
   await page.waitForURL(`${url}/${names[0]}`);
   assert.equal(await select.count(), 0);
+  await page.route("https://api.github.com/gists/eeeee", (route) => route.fulfill({ status: 404 }));
+  await page.goto(`${base}gist/?missing#eeeee`);
+  await page.locator(".remote[data-state=error]").waitFor();
+  assert.match(await page.locator(".remote").textContent(), /no gist/);
+  assert.equal(await page.evaluate(() => window.runs), 0);
   assert.deepEqual(errors, []);
-  console.log("Gist navigation, drafts, reset, late render and single-file shortcut passed.");
+  console.log("Collections, drafts, first run and code-only views passed.");
 } finally {
   await browser.close();
 }
