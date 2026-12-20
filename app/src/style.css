@@ -72,6 +72,8 @@ dialog.gallery::backdrop { background: var(--backdrop); backdrop-filter: blur(2p
   .cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 }
 
+.auto-run { margin-left: auto; }
+
 /* Stop replaces Run while a scene builds. */
 .primary.stop, .primary.stop:hover:not(:disabled) { background: var(--coral); border-color: var(--coral); color: var(--on-coral); }
 

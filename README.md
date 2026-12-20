@@ -51,6 +51,7 @@ pnpm build    # dist/, for /manim/web/
 pnpm test              # unit tests (timeline, scenes, GitHub links)
 pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm dev
 pnpm test:collections  # Chrome with WebGPU and a mock gist; needs pnpm dev
+pnpm test:editor       # rerenders and editing in Chrome; needs pnpm dev
 ```
 
 `test:examples` takes `--url` (default the dev server), `--out` (default
@@ -85,6 +86,11 @@ Code from a link is shown but not run until you press Run: code in the
 playground can reach the page (`import js`). Gists come from GitHub's API,
 which allows 60 requests an hour per IP without a token; repository files come
 from `raw.githubusercontent.com`, which has no such limit.
+
+Rerunning a scene keeps the current time and whether it was playing or paused.
+After the first render, enable **Run on change** to rerender after a pause in
+typing. This is off by default and switches off when you leave the scene,
+press Stop or enter interactive mode.
 
 ## Collections
 

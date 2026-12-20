@@ -72,8 +72,12 @@ const modKey = isMac ? "⌘" : "Ctrl+";
 function onEdit(text) {
   code.value = text;
   scenes.update(text);
+  // Undo or Reset can restore code the visitor removed before their first Run.
+  if (!scene.value.trusted) disableAutoRun();
+  if (autoRun.value) scheduleRun();
 }
 function clearPreview() {
+  disableAutoRun();
   stage.value?.clear();
   shownSource.value = null;
   if (!ready.value || restarting.value) return;
@@ -299,9 +303,33 @@ async function copyOriginal() {
 const stage = shallowRef(null);
 const ready = ref(false);
 const playback = computed(() => stage.value?.state);
-const busy = computed(() => !ready.value || playback.value?.building || playback.value?.exporting);
+const busy = computed(() => !ready.value || restarting.value || playback.value?.building || playback.value?.exporting);
 let python = null;
 const restarting = ref(false);
+
+// Run on change is an opt-in for this visit only. Keep at most one pending
+// run, using the editor contents when Python becomes available, not a snapshot.
+const autoRun = ref(false);
+const queued = ref(false);
+let editTimer;
+function cancelRun() {
+  clearTimeout(editTimer);
+  queued.value = false;
+}
+function disableAutoRun() {
+  autoRun.value = false;
+  cancelRun();
+}
+function scheduleRun() {
+  cancelRun();
+  editTimer = setTimeout(() => { queued.value = true; }, 500);
+}
+watch([queued, busy], () => {
+  if (queued.value && !busy.value) {
+    queued.value = false;
+    if (autoRun.value && !playback.value.live && scene.value.trusted) run();
+  }
+}, { flush: "post" });
 
 // -- video ------------------------------------------------------------------------
 // The last run, frame by frame, encoded in the browser (video.js).
@@ -331,20 +359,24 @@ async function downloadVideo() {
 
 async function run({ interactive = false } = {}) {
   if (!stage.value || busy.value || picking.value) return;
+  cancelRun();
   editor?.showError(null);
   if (scene.value?.trusted === false) scenes.trust(scene.value.id);
   log.value = "";
   setStatus("building", "Building scene…", "Building scene.");
   const source = code.value;
-  const built = await stage.value.run(source, { interactive });
+  const built = await stage.value.run(source, {
+    interactive, resume: shownSource.value !== null,
+    applicable: () => source === code.value,
+  });
   if (restarting.value) return;
   if (built) {
     // A successful build without frames must not uncover the old canvas.
     shownSource.value = playback.value.canSeek || playback.value.live ? source : null;
     if (playback.value.live) await nextTick(() => canvas.value?.focus({ preventScroll: true }));
     setStatus("ready", playback.value.info, `${built} built.`);
-  } else if (statusState.value === "building") {
-    // The visitor left this scene while Python was busy.
+  } else if (statusState.value === "building" && !playback.value.building) {
+    // The visitor edited or left this scene while Python was busy.
     setStatus("ready", picking.value ? "Pick a scene" : "Ready · press Run");
   }
 }
@@ -374,6 +406,7 @@ const spinner = computed(() => {
 const canStop = computed(() => playback.value?.building || playback.value?.stalled);
 async function stop() {
   if (!canStop.value) return;
+  disableAutoRun();
   restarting.value = true;
   const started = performance.now();
   if (playback.value.live) stage.value.stopLive({ tellPython: false });
@@ -393,8 +426,10 @@ watch(() => playback.value?.info, (info) => {
   if (info && statusState.value === "ready") statusText.value = info;
 });
 function toggleLive(on) {
-  if (on) stage.value.startLive();
-  else stage.value.stopLive();
+  if (on) {
+    disableAutoRun();
+    stage.value.startLive();
+  } else stage.value.stopLive();
 }
 
 
@@ -402,6 +437,7 @@ function toggleLive(on) {
 // a page replaced by the dev server, a tab kept in Safari's back-forward
 // cache) keeps a CPU busy and slows every page sharing its process.
 function shutDown() {
+  disableAutoRun();
   python?.close();
   stage.value?.close();
 }
@@ -543,6 +579,10 @@ addEventListener("popstate", onAddressChange);
     <section class="panel code" aria-labelledby="editor-heading">
       <div class="panel-head">
         <div class="panel-label"><h2 id="editor-heading">Code</h2></div>
+        <label v-if="shownSource !== null && !playback?.live && !review" class="toggle auto-run">
+          <input type="checkbox" v-model="autoRun" @change="cancelRun">
+          Run on change
+        </label>
         <button v-if="canStop || restarting" id="stop" type="button" class="primary stop"
                 :disabled="restarting" @click="stop">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="play-icon" x="7" y="7" width="10" height="10" rx="1" /></svg>
@@ -612,7 +652,7 @@ addEventListener("popstate", onAddressChange);
       <div class="panel-head">
         <div class="panel-label"><h2 id="preview-heading">Preview</h2></div>
         <div class="head-tools">
-          <span v-if="stale" id="stale">Code changed · run to update</span>
+          <span v-if="stale" id="stale">{{ statusState === "error" ? "Showing previous run" : "Code changed" }}</span>
           <button v-if="firstRun" type="button" @click="downloadCode">Download .py</button>
           <div v-else class="menu">
             <button id="download" type="button" aria-haspopup="menu" :aria-expanded="openMenu === 'download'"
@@ -676,7 +716,7 @@ addEventListener("popstate", onAddressChange);
                    @change="playback.loop = $event.target.checked"> Loop
           </label>
           <label class="toggle interactive">
-            <input id="live" type="checkbox" :checked="playback?.live" :disabled="busy || shownSource === null"
+            <input id="live" type="checkbox" :checked="playback?.live" :disabled="busy || stale || shownSource === null"
                    @change="toggleLive($event.target.checked)"> Interactive
           </label>
         </div>

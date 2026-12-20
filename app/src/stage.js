@@ -250,9 +250,12 @@ export async function createStage(canvas, python, { onError }) {
   requestAnimationFrame(tick);
 
   /** Runs `code`, then plays it (or starts interactive mode). Returns the scene name, or null. */
-  async function run(code, { interactive = false } = {}) {
+  async function run(code, { interactive = false, resume = false, applicable = () => true } = {}) {
     if (state.building || liveStarting) return null;
     const current = generation;
+    const keepTime = resume && !interactive && !live && spans.length > 0;
+    const play = !keepTime || state.playing;
+    const position = keepTime ? state.position : 0;
     state.building = true;
     if (live) stopLive();
     wanted = null;
@@ -264,7 +267,7 @@ export async function createStage(canvas, python, { onError }) {
       const checkpoint = typeof player.reset_stream === "function" ? 60 : 0;
       const result = await python.run(code, { ...SIZE, checkpointEvery: checkpoint },
                                       (bytes) => { if (bytes) collected.push(bytes); else collected.length = 0; });
-      if (current !== generation) return null;
+      if (current !== generation || !applicable()) return null;
       if (result.error) {
         fail(result.error);
         return null;
@@ -280,19 +283,20 @@ export async function createStage(canvas, python, { onError }) {
       });
       if (current !== generation) return null;
       state.timeline = result.timeline;
-      setPosition(0);
+      setPosition(position); // clamps to a shorter rerender
       if (!spans.length) {
         state.info = `${scene} · no playback frames${summary}`;
         return scene;
       }
-      await exclusive(() => showFrame(packetAt(spans, 0)));
+      const frame = Math.floor(state.position * state.timeline.frame_rate + 1e-8);
+      await exclusive(() => showFrame(packetAt(spans, frame)));
       if (current !== generation) return null;
       state.building = false;
       if (interactive) await startLive();
-      else setPlaying(true);
+      else setPlaying(play);
       return current === generation ? scene : null;
     } catch (error) {
-      if (current === generation) fail(error);
+      if (current === generation && applicable()) fail(error);
       return null;
     } finally {
       state.building = false;
