@@ -16,6 +16,18 @@ test("gist hashes", () => {
   assert.match(parseGistHash("#not-a-gist").error, /not a gist id/);
 });
 
+test("pinned gist links round-trip including a file and GitHub anchor", () => {
+  const revision = "a".repeat(40);
+  const source = { kind: "gist", id: ID, revision, file: "a b.py" };
+  assert.deepEqual(parseGistHash(sourcePath(source).slice(5)), source);
+  assert.equal(sourcePath(source), `gist/#${ID}@${revision}/a%20b.py`);
+  assert.equal(parseGistHash(`#${ID}@${revision}`).file, null);
+  assert.match(parseGistHash(`#${ID}@bad/name.py`).error, /revision/);
+  assert.deepEqual(parseGithubUrl(sourceUrl({ ...source, owner: "author" })),
+    { ...source, file: null, fileHint: "a-b-py" });
+  assert.deepEqual(parseGithubUrl(`https://gist.githubusercontent.com/author/${ID}/raw/${revision}/a%20b.py`), source);
+});
+
 test("repository hashes", () => {
   assert.deepEqual(parseGhHash("#ManimCommunity/manim/main/example_scenes/basic.py"), {
     kind: "gh", owner: "ManimCommunity", repo: "manim", ref: "main", path: "example_scenes/basic.py",
@@ -88,6 +100,25 @@ test("gist files follow natural filename order within a revision", async () => {
   assert.deepEqual(gist.files.map((file) => file.name), ["1_colors.py", "2 gradients.py", "10_materials.py"]);
   const source = { kind: "gist", id: ID, file: gist.files[1].name };
   assert.deepEqual(parseGistHash(sourcePath(source).slice(5)), source);
+});
+
+test("a missing or mismatched revision never opens a different file", async () => {
+  const revision = "a".repeat(40);
+  const pinned = { revision, file: "a.py" };
+  const get = (url) => {
+    assert.equal(url, `https://api.github.com/gists/${ID}/${revision}`);
+    return respond(200, { history: [{ version: revision }] });
+  };
+  assert.equal((await fetchGist(ID, get, pinned)).revision, revision);
+  await assert.rejects(fetchGist(ID, () => respond(404, {}), pinned), /unavailable/);
+  const latest = { history: [{ version: "b".repeat(40) }], files: {
+    "a.py": { filename: "a.py", raw_url: "https://example.com/raw/other/a.py", content: "new" },
+  } };
+  await assert.rejects(fetchGist(ID, () => respond(200, latest), pinned), /different revision/);
+  const raw = (url) => url.endsWith(revision) ? respond(422, {}) : respond(200, latest);
+  await assert.rejects(fetchGist(ID, raw, pinned), /unavailable/);
+  latest.files["a.py"].raw_url = `https://example.com/raw/${revision}/a.py`;
+  assert.equal((await fetchGist(ID, raw, pinned)).revision, latest.history[0].version);
 });
 
 test("gist errors are for people", async () => {

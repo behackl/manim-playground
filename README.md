@@ -128,8 +128,14 @@ Previous, Next and browser history keep the same Python session open. Edits
 stay in this browser, with the other recent scenes. **Show changes** compares
 the editor with the original without changing what runs. Reset restores the imported
 file; Undo brings back your edits. If the gist changes, its new revision opens
-separately. Look for older edits in **Open Scene**. **Copy original link** points
-to the latest gist, not your changes or a pinned revision.
+separately. Look for older edits in **Open Scene**.
+
+**Share** offers a latest link and a permanent link to the current revision
+(`gist/#{id}@{revision}/{file}`). Both share the original, not your local edits.
+A permanent link pins the gist source, not the playground or Manim runtime.
+For a specific revision, paste the revision page from GitHub. Raw URLs can
+contain file hashes rather than revision IDs; a file hash can only be resolved
+when the same file still matches the latest gist.
 
 ## Deploy
 

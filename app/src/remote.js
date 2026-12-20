@@ -1,21 +1,33 @@
 // Scenes from GitHub: gists and files in repositories. Both pages take their
 // address in the hash, which never reaches our server:
 //
-//   gist/#{id}[/{file}]               a gist (api.github.com: 60 requests an hour per IP)
+//   gist/#{id}[@{revision}][/{file}]               a gist (api.github.com: 60 requests an hour per IP)
 //   gh/#{owner}/{repo}/{ref}/{path}   a file (raw.githubusercontent.com: no API limit)
 //
 // Pasted GitHub URLs work too (parseGithubUrl), so the gallery's "Open from
 // GitHub" can take what people copy from the address bar.
 
 const GIST_ID = /^[0-9a-f]{5,64}$/i;
+const REVISION = /^[0-9a-f]{40}$/i;
 const NAME = /^[\w.-]+$/;
 
 /** `{ kind: "gist", id, file }` from a gist page's hash, or an error. */
 export function parseGistHash(hash) {
-  const [id, ...rest] = decodeURIComponent(hash.replace(/^#\/?/, "")).split("/");
+  let parts;
+  try {
+    parts = decodeURIComponent(hash.replace(/^#\/?/, "")).split("/");
+  } catch {
+    return { error: "The gist address is not correctly encoded." };
+  }
+  const [id, revision, ...extra] = parts.shift().split("@");
   if (!id) return { error: "No gist given. The address should end in #{gist id}." };
   if (!GIST_ID.test(id)) return { error: `“${id}” is not a gist id.` };
-  return { kind: "gist", id, file: rest.join("/") || null };
+  if (extra.length || (revision !== undefined && !REVISION.test(revision))) {
+    return { error: "A gist revision must be the full 40-character commit ID." };
+  }
+  const source = { kind: "gist", id, file: parts.join("/") || null };
+  if (revision) source.revision = revision.toLowerCase();
+  return source;
 }
 
 /** `{ kind: "gh", owner, repo, ref, path }` from a gh page's hash, or an error. */
@@ -54,13 +66,19 @@ export function parseGithubUrl(text) {
     case "gist.github.com": {
       const id = parts.find((part) => GIST_ID.test(part) && part.length >= 20);
       if (!id) return null;
-      return { kind: "gist", id, file: null, fileHint: fileFromHash() };
+      const revision = parts[parts.indexOf(id) + 1];
+      if (revision && !REVISION.test(revision)) return null;
+      const source = { kind: "gist", id, file: null, fileHint: fileFromHash() };
+      if (revision) source.revision = revision.toLowerCase();
+      return source;
     }
     case "gist.githubusercontent.com": {
       // /{owner}/{id}/raw[/{revision}]/{file}
       const [, id, raw, ...rest] = parts;
       if (!id || !GIST_ID.test(id) || raw !== "raw") return null;
-      return { kind: "gist", id, file: rest.at(-1) ?? null };
+      const source = { kind: "gist", id, file: rest.at(-1) ?? null };
+      if (rest.length === 2 && REVISION.test(rest[0])) source.revision = rest[0].toLowerCase();
+      return source;
     }
     case "github.com":
     case "www.github.com": {
@@ -83,7 +101,10 @@ export function parseGithubUrl(text) {
 /** The playground's address for a source (relative to the site's base). */
 export function sourcePath(source) {
   const encode = (s) => s.split("/").map(encodeURIComponent).join("/");
-  if (source.kind === "gist") return `gist/#${source.id}${source.file ? `/${encode(source.file)}` : ""}`;
+  if (source.kind === "gist") {
+    const pin = source.revision ? `@${source.revision}` : "";
+    return `gist/#${source.id}${pin}${source.file ? `/${encode(source.file)}` : ""}`;
+  }
   return `gh/#${encode(`${source.owner}/${source.repo}/${source.ref}/${source.path}`)}`;
 }
 
@@ -91,14 +112,19 @@ export function sourcePath(source) {
 export function sourceUrl(source) {
   if (source.kind === "gist") {
     const anchor = source.file ? `#file-${source.file.toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : "";
-    return `https://gist.github.com/${source.id}${anchor}`;
+    const owner = source.owner ? `${source.owner}/` : "";
+    const pin = source.revision ? `/${source.revision}` : "";
+    return `https://gist.github.com/${owner}${source.id}${pin}${anchor}`;
   }
   return `https://github.com/${source.owner}/${source.repo}/blob/${source.ref}/${source.path}`;
 }
 
 /** A short name for the source: "owner/repo: path" or "gist {id…}: file". */
 export function sourceLabel(source) {
-  if (source.kind === "gist") return `gist ${source.id.slice(0, 7)}${source.file ? `: ${source.file}` : ""}`;
+  if (source.kind === "gist") {
+    const revision = source.revision ? `@${source.revision.slice(0, 7)}` : "";
+    return `gist ${source.id.slice(0, 7)}${revision}${source.file ? `: ${source.file}` : ""}`;
+  }
   return `${source.owner}/${source.repo}: ${source.path}`;
 }
 
@@ -113,14 +139,48 @@ const MAX_BYTES = 1_000_000;
  * A gist and its current revision, with the Python files in reading order.
  * Errors are FetchErrors with a message for people.
  */
-export async function fetchGist(id, fetcher = fetch) {
+export async function fetchGist(id, fetcher = fetch, { revision, file: requested } = {}) {
+  const gist = await gistData(id, fetcher, revision, requested);
+  const files = [];
+  for (const file of Object.values(gist.files ?? {})) {
+    if (!/\.py$/i.test(file.filename)) continue;
+    let content = file.content;
+    if (file.truncated || content == null) {
+      // The API cuts files over about a megabyte; the raw URL has all of it.
+      if (file.size > MAX_BYTES) throw new FetchError(`${file.filename} is too large (${file.size} bytes).`);
+      content = await fetchText(file.raw_url, fetcher);
+    }
+    files.push({ name: file.filename, content });
+  }
+  const order = new Intl.Collator("en", { numeric: true });
+  files.sort((a, b) => order.compare(a.name, b.name));
+  return {
+    revision: gist.history?.[0]?.version ?? revision ?? null,
+    owner: gist.owner?.login ?? null,
+    description: gist.description || "",
+    files,
+    url: gist.html_url,
+  };
+}
+
+async function gistData(id, fetcher, revision, requested) {
   let response;
   try {
-    response = await fetcher(`https://api.github.com/gists/${id}`, {
+    response = await fetcher(`https://api.github.com/gists/${id}${revision ? `/${revision}` : ""}`, {
       headers: { Accept: "application/vnd.github+json" },
     });
   } catch {
     throw new FetchError("GitHub could not be reached. Are you offline?");
+  }
+  if (revision && (response.status === 404 || response.status === 422)) {
+    // GitHub raw URLs often name a file blob rather than a gist commit.
+    // Only resolve it to a snapshot if that exact file hash still matches.
+    if (response.status === 422 && requested) {
+      const latest = await gistData(id, fetcher);
+      const raw = latest.files?.[requested]?.raw_url;
+      if (raw?.includes(`/raw/${revision}/`) && latest.history?.[0]?.version) return latest;
+    }
+    throw new FetchError(`Revision ${revision} is unavailable for gist ${id}. Check the revision link on GitHub.`);
   }
   if (response.status === 404) {
     throw new FetchError(`There is no gist ${id}, or it was deleted.`);
@@ -138,26 +198,10 @@ export async function fetchGist(id, fetcher = fetch) {
   }
   if (!response.ok) throw new FetchError(`GitHub answered with HTTP ${response.status}.`);
   const gist = await response.json();
-  const files = [];
-  for (const file of Object.values(gist.files ?? {})) {
-    if (!/\.py$/i.test(file.filename)) continue;
-    let content = file.content;
-    if (file.truncated || content == null) {
-      // The API cuts files over about a megabyte; the raw URL has all of it.
-      if (file.size > MAX_BYTES) throw new FetchError(`${file.filename} is too large (${file.size} bytes).`);
-      content = await fetchText(file.raw_url, fetcher);
-    }
-    files.push({ name: file.filename, content });
+  if (revision && gist.history?.[0]?.version && gist.history[0].version !== revision) {
+    throw new FetchError(`GitHub returned a different revision of gist ${id}.`);
   }
-  const order = new Intl.Collator("en", { numeric: true });
-  files.sort((a, b) => order.compare(a.name, b.name));
-  return {
-    revision: gist.history?.[0]?.version ?? null,
-    owner: gist.owner?.login ?? null,
-    description: gist.description || "",
-    files,
-    url: gist.html_url,
-  };
+  return gist;
 }
 
 /** A file in a repository, as text. */

@@ -31,8 +31,9 @@ files[1].content = `#!/usr/bin/env python
 """
 
 ` + files[1].content;
+const first = "a".repeat(40);
 const gist = {
-  description: "Exploring Paint", owner: { login: "artist" }, history: [{ version: "first" }],
+  description: "Exploring Paint", owner: { login: "artist" }, history: [{ version: first }],
   files: Object.fromEntries([...files].reverse().map((file) => [file.filename, file])),
 };
 const browser = await chromium.launch({
@@ -128,8 +129,14 @@ try {
   await button("Previous").click();
   await checkFile(0);
   await screenshot("draft");
-  await button("Copy original link").click();
+  await button("Share").click();
+  await button("Copy latest link").click();
   assert.equal(await page.evaluate(() => window.copied), `${url}/${names[0]}`);
+  await button("Copy permanent link").click();
+  const pin = await page.evaluate(() => window.copied);
+  assert.equal(pin, `${url}@${first}/${names[0]}`);
+  await screenshot("share");
+  await page.keyboard.press("Escape");
   await button("Reset").click();
   assert.doesNotMatch(await editor.textContent(), /local edit/);
   await page.keyboard.press("ControlOrMeta+z");
@@ -185,7 +192,9 @@ try {
 
   // A new revision, even with the same filename, is a fresh, untrusted source.
   await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
-  gist.history[0].version = "second";
+  const previous = structuredClone(gist);
+  await page.route(`https://api.github.com/gists/${id}/${first}`, (route) => route.fulfill({ json: previous }));
+  gist.history[0].version = "b".repeat(40);
   files[0].content = files[0].content.replace("Try changing RED to BLUE.", "Try changing RED to BLUE.\n".repeat(40));
   await page.goto(`${url}/${names[0]}`);
   await checkFile(0);
@@ -204,12 +213,20 @@ try {
   const file = await downloaded;
   assert.equal(await readFile(await file.path(), "utf8"), files[0].content);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.goto(pin);
+  await page.locator(".draft-bar").waitFor();
+  assert.match(await editor.textContent(), /local edit/);
+  await button("Next").click();
+  await page.waitForURL(`${url}@${first}/2%20gradients.py`);
+  await page.goBack();
+  await page.waitForURL(pin);
   await page.addInitScript(() => {
     for (const key of ["sessionStorage", "localStorage"]) {
       Object.defineProperty(window, key, { get() { throw new Error("storage disabled"); } });
     }
   });
-  await page.reload();
+  await page.goto(`${url}/${names[0]}`);
+  await page.locator(".draft-bar").waitFor({ state: "hidden" });
   await checkFile(0);
   await button("Next").click();
   await checkFile(1);

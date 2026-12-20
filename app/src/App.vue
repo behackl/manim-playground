@@ -14,6 +14,7 @@ import { encodeVideo, videoFormat } from "./video.js";
 import { setTheme, themeChoice } from "./theme.js";
 import CollectionNav from "./CollectionNav.vue";
 import Gallery from "./Gallery.vue";
+import Share from "./Share.vue";
 import Spinner from "./Spinner.vue";
 import Timeline from "./Timeline.vue";
 
@@ -234,12 +235,12 @@ async function loadRemote() {
       show(known ? scenes.open(known.id) : scenes.add(text, null, parsed, title), { fromLink: true });
       return;
     }
-    const gist = await fetchGist(parsed.id);
+    const gist = await fetchGist(parsed.id, fetch, parsed);
     if (!remote.value) return;
     if (!gist.files.length) throw new Error("This gist has no Python (.py) files.");
     // The author's prompt belongs to the original, not to the editable draft.
     for (const file of gist.files) file.doc = docstring(file.content);
-    gistCache = { id: parsed.id, ...gist };
+    gistCache = { id: parsed.id, ...gist, pinned: !!parsed.revision };
     selectGist(parsed.file, { hint: takeHint() });
   } catch (error) {
     if (remote.value) remote.value = { state: "error", message: error.message };
@@ -256,8 +257,8 @@ function selectGist(name, { push = false, hint = null } = {}) {
     clearPreview();
     return;
   }
-  const source = { kind: "gist", id, file: file?.name ?? null, revision };
-  const address = home + sourcePath(source);
+  const source = { kind: "gist", id, file: file?.name ?? null, revision, owner };
+  const address = home + sourcePath({ ...source, revision: gistCache.pinned ? revision : null });
   if (location.pathname + location.hash !== address) {
     if (push) history.pushState(null, "", address);
     else history.replaceState(null, "", address);
@@ -277,7 +278,9 @@ function onAddressChange() {
   if (!importing) return;
   if (gistCache && location.pathname === home + "gist/") {
     const parsed = parseGistHash(location.hash);
-    if (parsed.id === gistCache.id) return selectGist(parsed.file);
+    if (parsed.id === gistCache.id && parsed.revision === (gistCache.pinned ? gistCache.revision : undefined)) {
+      return selectGist(parsed.file);
+    }
   }
   location.reload();
 }
@@ -290,20 +293,6 @@ function resetFile() {
   editor.replace(scene.value.original);
   editor.focus();
 }
-const copied = ref(null);
-async function copyOriginal() {
-  const id = scene.value.id;
-  const url = new URL(home + sourcePath(origin.value), location.href).href;
-  try {
-    await navigator.clipboard.writeText(url);
-    copied.value = id;
-    setTimeout(() => { copied.value = null; }, 2000);
-    announcement.value = "Original link copied.";
-  } catch {
-    prompt("Copy the original link (without local edits):", url);
-  }
-}
-
 // -- running ----------------------------------------------------------------------
 const stage = shallowRef(null);
 const ready = ref(false);
@@ -552,6 +541,8 @@ addEventListener("popstate", onAddressChange);
   </header>
   <div v-if="picking" class="scene-bar">
     <h2 class="scene-name">{{ remote.state === "choose" ? "Choose a scene" : "Open from GitHub" }}</h2>
+    <Share v-if="remote.gist" :source="{ kind: 'gist', id: remote.gist.id, revision: remote.gist.revision }"
+           :pinned="remote.gist.pinned" />
   </div>
   <div v-else class="scene-bar">
     <form v-if="renaming" class="rename" @submit.prevent="finishRename(true)">
@@ -569,6 +560,8 @@ addEventListener("popstate", onAddressChange);
       <template v-if="scene?.title && scene.title !== scene.name">class <code>{{ scene.name }}</code><span class="dot">·</span></template>
       <span aria-live="polite">{{ draftNote }}</span>
     </span>
+    <Share v-if="origin?.kind === 'gist'" :key="scene.id" :source="origin" :pinned="remote?.gist?.pinned"
+           :modified="modified" />
     <div v-if="example" class="menu">
       <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
               :aria-expanded="openMenu === 'scene'" @click="toggleMenu('scene')">
@@ -647,9 +640,6 @@ addEventListener("popstate", onAddressChange);
           {{ comparing ? "Hide changes" : "Show changes" }}
         </button>
         <button type="button" class="link" title="Restore this file (undoable)" @click="resetFile">Reset</button>
-        <button type="button" class="link" @click="copyOriginal">
-          {{ copied === scene.id ? "Original link copied" : "Copy original link" }}
-        </button>
       </div>
       <div id="editor" ref="editorEl" v-show="!remote || remote.state === 'ready'"></div>
       <div class="editor-foot">

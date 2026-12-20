@@ -115,7 +115,6 @@ dialog.gallery::backdrop { background: var(--backdrop); backdrop-filter: blur(2p
 
 .draft-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 13px;
   background: var(--raised); border-bottom: 1px solid var(--line); font-size: 12px; }
-.draft-bar button:last-child { margin-left: auto; }
 .instructions { flex: none; padding: 0 13px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .instructions summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 8px 0; }
 .instructions p { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere;
