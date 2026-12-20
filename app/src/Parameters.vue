@@ -33,7 +33,7 @@ function commit(field, input) {
                 field.type === "range" || field.type === "number" ? input.valueAsNumber : input.value;
   const insert = input.validity.valid ? replacement(field, value) : null;
   if (insert == null || value === field.value) {
-    if (field.type === "number") input.value = field.value;
+    if (input.type === "number") input.value = field.value;
     return;
   }
   emit("edit", field, insert);
@@ -57,14 +57,17 @@ function commit(field, input) {
                 :value="field.value" @change="commit(field, $event.target)">
           <option v-for="option in field.options" :key="option.literal" :value="option.literal">{{ option.title }}</option>
         </select>
-        <input v-else-if="field.type === 'number'" type="number" :aria-label="field.label" required
-               :min="field.min" :max="field.max" :step="field.step" :value="field.value"
-               @change="commit(field, $event.target)" />
-        <input v-else :type="field.type" :aria-label="field.label" :min="field.min" :max="field.max"
+        <input v-else-if="field.type !== 'number'" :type="field.type" :aria-label="field.label"
+               :min="field.min" :max="field.max"
                :step="field.step" :value="display(field)" :checked="field.value === true"
                @input="preview = { name: field.name, text: $event.target.value }"
                @change="commit(field, $event.target)" />
-        <span v-if="field.type === 'range' || field.type === 'color'" class="value">{{ display(field) }}</span>
+        <input v-if="field.type === 'number' || field.type === 'range'" type="number" required
+               :class="{ readout: field.type === 'range' }"
+               :aria-label="field.type === 'range' ? field.label + ' value' : field.label"
+               :min="field.min" :max="field.max" :step="field.step" :value="display(field)"
+               @change="commit(field, $event.target)" />
+        <span v-if="field.type === 'color'" class="value">{{ display(field) }}</span>
       </div>
     </div>
   </details>
@@ -74,13 +77,15 @@ function commit(field, input) {
 .parameters { flex: none; padding: 0 13px; border-bottom: 1px solid var(--line); font-size: 13px; }
 summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 8px 0; }
 .fields { max-height: 27dvh; overflow: auto; padding: 4px 4px 8px; }
-.field { display: grid; align-items: center; grid-template-columns: 31% minmax(0, 1fr) 8ch; gap: 10px;
+.field { display: grid; align-items: center; grid-template-columns: 31% minmax(0, 1fr) 10ch; gap: 10px;
   min-height: 32px; font-size: 12px; }
 span { overflow-wrap: anywhere; }
 button.jump { justify-content: flex-start; text-align: left; min-height: 28px; gap: 5px; }
 .jump svg { flex: none; width: 13px; height: 13px; color: var(--dim); }
 select, input[type=number] { grid-column: 2 / -1; width: 100%; min-width: 0; min-height: 28px;
   padding: 3px 7px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
+input[type=number] { cursor: text; font-variant-numeric: tabular-nums; }
+input.readout { grid-column: 3; text-align: right; padding-inline: 5px; }
 input[type=number]:invalid { border-color: var(--error); }
 input { accent-color: var(--accent); cursor: pointer; }
 input[type=range] { width: 100%; min-width: 0; height: 28px; }

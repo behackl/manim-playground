@@ -26,6 +26,8 @@ try {
   });
   const runs = () => page.evaluate(() => window.runs);
   const angle = page.getByRole("slider", { name: "Angle (°)" });
+  const degrees = page.getByRole("spinbutton", { name: "Angle (°) value" });
+  const opacity = page.getByRole("spinbutton", { name: "Opacity value" });
   const stroke = page.getByRole("checkbox", { name: "Show outline" });
   const width = page.getByRole("spinbutton", { name: "Outline width" });
   const end = page.getByRole("combobox", { name: "End color" });
@@ -56,6 +58,20 @@ try {
   assert.ok(await angle.evaluate((el) => document.activeElement === el));
   await editor.press("ControlOrMeta+z");
   assert.equal(await angle.inputValue(), "45");
+  assert.equal(await degrees.inputValue(), "45");
+  await degrees.fill("42"); // not on a step
+  await degrees.blur();
+  assert.equal(await degrees.inputValue(), "45");
+  await degrees.fill("120");
+  assert.match(await highlighted.textContent(), /^angle = 45/);
+  await degrees.press("Enter");
+  assert.equal(await angle.inputValue(), "120");
+  assert.match(await highlighted.textContent(), /^angle = 120/);
+  await editor.press("ControlOrMeta+z");
+  assert.equal(await degrees.inputValue(), "45");
+  await opacity.fill("0.65");
+  await opacity.press("Tab");
+  assert.equal(await page.getByRole("slider", { name: "Opacity" }).inputValue(), "0.65");
   assert.equal(await start.inputValue(), "#fc6255");
   await start.fill("#feac10");
   await end.selectOption("PURPLE");
@@ -66,6 +82,7 @@ try {
   await width.blur();
   await stroke.uncheck();
   const edited = source.replace("angle = 30", "angle = 45").replace("True", "False")
+    .replace("opacity = 0.9", "opacity = 0.65")
     .replace("RED", '"#feac10"').replace("end_color = TEAL", "end_color = PURPLE")
     .replace("stroke_width = 5", "stroke_width = 7.5");
   await button("Share").click();
@@ -81,6 +98,7 @@ try {
   assert.equal(await width.inputValue(), "5");
   assert.equal(await start.inputValue(), "#fc6255");
   assert.equal(await angle.inputValue(), "30");
+  assert.equal(await opacity.inputValue(), "0.9");
 
   // A stale event from an open picker must not overwrite newly typed code.
   await angle.evaluate((el) => {
@@ -113,6 +131,7 @@ try {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 10 });
   await page.waitForTimeout(650);
+  assert.equal(await degrees.inputValue(), "360"); // live readout, no Python yet
   assert.equal((await runs()).length, 1);
   await page.mouse.up();
   await page.waitForFunction(() => window.runs.length === 2);

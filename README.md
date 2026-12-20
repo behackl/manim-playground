@@ -131,7 +131,8 @@ stroke_width = 5    # @number(min=0, step=0.5, label="Outline width")
 ```
 
 - `@slider(min, max, step=1)` accepts positional and keyword arguments.
-  Values must be on a step starting at the minimum.
+  Drag the slider or type a value beside it and press Enter or leave the field.
+  Both inputs use the same bounds and steps, starting at the minimum.
 - `@number` accepts decimals. Its `min`, `max` and `step` are all optional.
 - `@select` offers a list of bare Python names or simple literals, e.g.
   `@select(linear, smooth)` or `@select("circle", "square")`. The current
