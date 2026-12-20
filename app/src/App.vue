@@ -6,6 +6,7 @@ import {
 } from "./remote.js";
 import { displayName, useScenes } from "./scenes.js";
 import { docstring } from "./docstring.js";
+import { sceneClasses, selectionError } from "./classes.js";
 import { sceneError } from "./traceback.js";
 import { createEditor } from "./editor.js";
 import { Stopped, startPython } from "./python.js";
@@ -57,6 +58,9 @@ const openMenu = ref(null); // "scene" or "download"
 let editor = null;
 
 const scene = computed(() => scenes.store.list.find((s) => s.id === scenes.store.current));
+const candidates = computed(() => sceneClasses(code.value));
+const selection = computed(() => scene.value?.selection || "");
+const invalidSelection = computed(() => selectionError(candidates.value, selection.value));
 const example = computed(() => exampleById(scene.value?.example));
 const changedFromExample = computed(() => example.value && code.value !== example.value.source);
 const draftNote = computed(() => scenes.state.saved ? "Saved in this browser" : "Not saved: storage is full or off");
@@ -72,7 +76,7 @@ const modKey = isMac ? "⌘" : "Ctrl+";
 
 function onEdit(text) {
   code.value = text;
-  scenes.update(text);
+  scenes.update(text, candidates.value);
   // Undo or Reset can restore code the visitor removed before their first Run.
   if (!scene.value.trusted) disableAutoRun();
   if (autoRun.value) scheduleRun();
@@ -196,6 +200,13 @@ const modified = computed(() => scene.value?.original != null && scene.value.ori
 const firstRun = computed(() => remote.value?.state === "ready" && shownSource.value === null);
 const review = computed(() => firstRun.value || (!picking.value && scene.value?.trusted === false));
 const origin = computed(() => scene.value?.origin ?? null);
+// A copied link may only name a class from the original, not one added in a local edit.
+const shareSource = computed(() => {
+  if (!selection.value) return origin.value;
+  const original = scene.value.original ?? remote.value?.original;
+  if (!original || !sceneClasses(original).includes(selection.value)) return origin.value;
+  return { ...origin.value, scene: selection.value };
+});
 const originLabel = computed(() => origin.value && sourceLabel(origin.value));
 const originUrl = computed(() => origin.value && sourceUrl(origin.value));
 const home = import.meta.env.BASE_URL;
@@ -227,12 +238,16 @@ async function loadRemote() {
       if (!/\.py$/i.test(parsed.path)) throw new Error(`${parsed.path} is not a Python file.`);
       const text = await fetchRepoFile(parsed);
       if (!remote.value) return; // the visitor opened a local scene instead
+      const { scene: requested, ...source } = parsed;
       const known = scenes.store.list.find((s) =>
-        JSON.stringify(s.origin) === JSON.stringify(parsed) && s.code === text);
+        JSON.stringify(s.origin) === JSON.stringify(source) && s.code === text);
       const doc = docstring(text);
       const title = doc?.title || parsed.path.split("/").at(-1).replace(/\.py$/i, "");
-      remote.value = { state: "ready", doc };
-      show(known ? scenes.open(known.id) : scenes.add(text, null, parsed, title), { fromLink: true });
+      remote.value = { state: "ready", doc, original: text };
+      const opened = known ? scenes.open(known.id) : scenes.add(text, null, source, title);
+      if (requested) scenes.select(requested);
+      show(opened, { fromLink: true });
+      if (shareSource.value.scene) history.replaceState(null, "", home + sourcePath(shareSource.value));
       return;
     }
     const gist = await fetchGist(parsed.id, fetch, parsed);
@@ -241,7 +256,7 @@ async function loadRemote() {
     // The author's prompt belongs to the original, not to the editable draft.
     for (const file of gist.files) file.doc = docstring(file.content);
     gistCache = { id: parsed.id, ...gist, pinned: !!parsed.revision };
-    selectGist(parsed.file, { hint: takeHint() });
+    selectGist(parsed.file, { hint: takeHint(), requested: parsed.scene });
   } catch (error) {
     if (remote.value) remote.value = { state: "error", message: error.message };
   }
@@ -249,7 +264,7 @@ async function loadRemote() {
 
 // Direct links, buttons and browser history all select from the same snapshot.
 // Only explicit navigation adds a history entry.
-function selectGist(name, { push = false, hint = null } = {}) {
+function selectGist(name, { push = false, hint = null, requested } = {}) {
   const { id, files, owner, revision } = gistCache;
   const file = chooseFile(files, name, hint);
   if (name && !file) {
@@ -258,7 +273,10 @@ function selectGist(name, { push = false, hint = null } = {}) {
     return;
   }
   const source = { kind: "gist", id, file: file?.name ?? null, revision, owner };
-  const address = home + sourcePath({ ...source, revision: gistCache.pinned ? revision : null });
+  const opened = file && scenes.openGist(source, file.content, file.doc?.title);
+  if (file && requested) scenes.select(requested);
+  const address = home + sourcePath({ ...source, revision: gistCache.pinned ? revision : null,
+    scene: file ? shareSource.value.scene : null });
   if (location.pathname + location.hash !== address) {
     if (push) history.pushState(null, "", address);
     else history.replaceState(null, "", address);
@@ -269,7 +287,7 @@ function selectGist(name, { push = false, hint = null } = {}) {
     return;
   }
   remote.value = { state: "ready", gist: gistCache, owner, doc: file.doc };
-  show(scenes.openGist(source, file.content, file.doc?.title), { fromLink: true });
+  show(opened, { fromLink: true });
 }
 function chooseGistFile(name) {
   selectGist(name, { push: true });
@@ -279,10 +297,21 @@ function onAddressChange() {
   if (gistCache && location.pathname === home + "gist/") {
     const parsed = parseGistHash(location.hash);
     if (parsed.id === gistCache.id && parsed.revision === (gistCache.pinned ? gistCache.revision : undefined)) {
-      return selectGist(parsed.file);
+      return selectGist(parsed.file, { requested: parsed.scene });
     }
   }
   location.reload();
+}
+
+function chooseClass(name) {
+  scenes.select(name);
+  clearPreview();
+  editor.showError(null);
+  if (remote.value?.state === "ready") {
+    const source = shareSource.value;
+    const revision = remote.value.gist?.pinned ? source.revision : null;
+    history.replaceState(null, "", home + sourcePath({ ...source, revision }));
+  }
 }
 
 const comparing = ref(false);
@@ -330,11 +359,11 @@ watch([queued, busy], () => {
 const video = ref(null); // the format the browser can write: { extension, ... }
 videoFormat(SIZE).then((format) => { video.value = format; }, () => {});
 const exportProgress = ref(0);
-const canExport = computed(() => !!video.value && !busy.value && !playback.value?.live && shownSource.value !== null);
+const canExport = computed(() => !!video.value && !stale.value && !busy.value && !playback.value?.live && shownSource.value !== null);
 async function downloadVideo() {
   openMenu.value = null;
   if (!canExport.value) return;
-  const name = fileStem();
+  const name = selection.value || fileStem();
   exportProgress.value = 0;
   setStatus("building", "Encoding video…", "Encoding video.");
   const started = performance.now();
@@ -352,7 +381,7 @@ async function downloadVideo() {
 }
 
 async function run({ interactive = false } = {}) {
-  if (!stage.value || busy.value || picking.value) return;
+  if (!stage.value || busy.value || picking.value || invalidSelection.value) return;
   cancelRun();
   editor?.showError(null);
   if (scene.value?.trusted === false) scenes.trust(scene.value.id);
@@ -360,7 +389,7 @@ async function run({ interactive = false } = {}) {
   setStatus("building", "Building scene…", "Building scene.");
   const source = code.value;
   const built = await stage.value.run(source, {
-    interactive, resume: shownSource.value !== null,
+    sceneName: selection.value, interactive, resume: shownSource.value !== null,
     applicable: () => source === code.value,
   });
   if (restarting.value) return;
@@ -557,10 +586,10 @@ addEventListener("popstate", onAddressChange);
     <span class="scene-meta">
       <template v-if="example">from the example {{ example.title }}<span class="dot">·</span></template>
       <template v-else-if="origin">from <a :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><span class="dot">·</span></template>
-      <template v-if="scene?.title && scene.title !== scene.name">class <code>{{ scene.name }}</code><span class="dot">·</span></template>
+      <template v-if="scene?.title && scene.title !== (selection || scene.name)">class <code>{{ selection || scene.name }}</code><span class="dot">·</span></template>
       <span aria-live="polite">{{ draftNote }}</span>
     </span>
-    <Share v-if="origin?.kind === 'gist'" :key="scene.id" :source="origin" :pinned="remote?.gist?.pinned"
+    <Share v-if="origin?.kind === 'gist'" :key="scene.id" :source="shareSource" :pinned="remote?.gist?.pinned"
            :modified="modified" :feedback="remote?.gist?.feedback" :renderer="!!stage"
            :position="shownSource !== null && !playback?.live ? playback.position : null" />
     <div v-if="example" class="menu">
@@ -588,7 +617,7 @@ addEventListener("popstate", onAddressChange);
           {{ restarting ? "Restarting…" : "Stop" }}
         </button>
         <button v-else id="run" type="button" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter"
-                :aria-describedby="review ? 'source-note' : undefined" :disabled="busy || picking" @click="run()">
+                :aria-describedby="review ? 'source-note' : undefined" :disabled="busy || picking || !!invalidSelection" @click="run()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="M8 5v14l11-7z" /></svg>
           Run
         </button>
@@ -641,6 +670,16 @@ addEventListener("popstate", onAddressChange);
           {{ comparing ? "Hide changes" : "Show changes" }}
         </button>
         <button type="button" class="link" title="Restore this file (undoable)" @click="resetFile">Reset</button>
+      </div>
+      <div v-if="!picking && (candidates.length > 1 || invalidSelection)" class="scene-picker">
+        <label>Scene
+          <select :value="selection" @change="chooseClass($event.target.value)">
+            <option value="">Last scene (default)</option>
+            <option v-if="selection && !candidates.includes(selection)" :value="selection" disabled>{{ selection }}</option>
+            <option v-for="name in new Set(candidates)" :key="name" :value="name">{{ name }}</option>
+          </select>
+        </label>
+        <span v-if="invalidSelection" role="alert">{{ invalidSelection }}</span>
       </div>
       <div id="editor" ref="editorEl" v-show="!remote || remote.state === 'ready'"></div>
       <div class="editor-foot">

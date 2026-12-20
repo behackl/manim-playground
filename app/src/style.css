@@ -73,6 +73,10 @@ dialog.gallery::backdrop { background: var(--backdrop); backdrop-filter: blur(2p
 }
 
 .auto-run { margin-left: auto; }
+.scene-picker { padding: 6px 13px; font-size: 12px; border-bottom: 1px solid var(--line); }
+.scene-picker label { display: flex; align-items: center; gap: 8px; }
+.scene-picker select { min-width: 0; flex: 1; }
+.scene-picker [role="alert"] { display: block; color: var(--error-text); overflow-wrap: anywhere; }
 
 /* Stop replaces Run while a scene builds. */
 .primary.stop, .primary.stop:hover:not(:disabled) { background: var(--coral); border-color: var(--coral); color: var(--on-coral); }

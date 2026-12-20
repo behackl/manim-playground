@@ -92,6 +92,12 @@ After the first render, enable **Run on change** to rerender after a pause in
 typing. This is off by default and switches off when you leave the scene,
 press Stop or enter interactive mode.
 
+If a file defines several scenes, use **Scene** above the editor to pick one,
+then press Run. The default is still the last scene. The picker looks for
+top-level classes whose bases end in `Scene` or inherit from a class it
+recognizes. It doesn't execute Python to find aliases or dynamic definitions.
+A shared file link can select a class, e.g. `gist/#<id>/demo.py?scene=Circles`.
+
 ## Collections
 
 Put one runnable scene per Python file in a gist. Number the files to set the

@@ -17,6 +17,17 @@ test("a scene is named after its last Scene class", () => {
   assert.equal(sceneName("print(1)"), "Untitled");
 });
 
+test("a class choice persists with its draft, separately from the last scene name", () => {
+  const scenes = useScenes(EXAMPLES);
+  const scene = scenes.add("class A(Scene): pass\nclass B(Scene): pass\nclass Helper(Circle): pass");
+  assert.equal(scene.name, "B");
+  scenes.select("A");
+  scenes.add("pass");
+  const restored = useScenes(EXAMPLES).open(scene.id);
+  assert.equal(restored.selection, "A");
+  assert.equal(restored.name, "B");
+});
+
 test("unedited scenes go when another one is added or opened", () => {
   const scenes = useScenes(EXAMPLES);
   const first = scenes.add("class First(Scene): pass");

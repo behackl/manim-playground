@@ -250,7 +250,7 @@ export async function createStage(canvas, python, { onError }) {
   requestAnimationFrame(tick);
 
   /** Runs `code`, then plays it (or starts interactive mode). Returns the scene name, or null. */
-  async function run(code, { interactive = false, resume = false, applicable = () => true } = {}) {
+  async function run(code, { sceneName, interactive = false, resume = false, applicable = () => true } = {}) {
     if (state.building || liveStarting) return null;
     const current = generation;
     const keepTime = resume && !interactive && !live && spans.length > 0;
@@ -265,7 +265,7 @@ export async function createStage(canvas, python, { onError }) {
     const started = performance.now();
     try {
       const checkpoint = typeof player.reset_stream === "function" ? 60 : 0;
-      const result = await python.run(code, { ...SIZE, checkpointEvery: checkpoint },
+      const result = await python.run(code, { ...SIZE, sceneName, checkpointEvery: checkpoint },
                                       (bytes) => { if (bytes) collected.push(bytes); else collected.length = 0; });
       if (current !== generation || !applicable()) return null;
       if (result.error) {

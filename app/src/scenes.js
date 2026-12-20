@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { sceneClasses } from "./classes.js";
 
 // The user's scenes, in localStorage: the code, a name (the last Scene class
 // in it), the example or link it came from (`origin`, remote.js), and when it
@@ -12,9 +13,11 @@ const OLD_KEY = "manim.playground.workbench.v1"; // drafts per example, before s
 const LIMIT = 20;
 
 /** What a scene is called: the user's title, else its class name. */
-export const displayName = (scene) => scene?.title || scene?.name || "Untitled";
+export const displayName = (scene) => scene?.title || scene?.selection || scene?.name || "Untitled";
 
-export function sceneName(code) {
+export function sceneName(code, classes = sceneClasses(code)) {
+  if (classes.length) return classes.at(-1);
+  // Best effort for custom base classes and incomplete definitions.
   const names = [...code.matchAll(/^class\s+(\w+)\s*\(/gm)].map((m) => m[1]);
   return names.at(-1) ?? "Untitled";
 }
@@ -107,14 +110,14 @@ export function useScenes(examples) {
     return current();
   }
 
-  function update(code) {
+  function update(code, classes) {
     const scene = current();
     if (!scene || scene.code === code) return;
     scene.code = code;
     // Resetting a draft can reintroduce external code the visitor removed before Run.
     if (scene.original === code) scene.trusted = false;
     scene.pristine = false;
-    scene.name = sceneName(code);
+    scene.name = sceneName(code, classes);
     scene.edited = Date.now();
     save();
   }
@@ -128,6 +131,15 @@ export function useScenes(examples) {
     scene.title = clean;
     // A named scene is the user's: it stays when another one opens.
     scene.pristine = false;
+    save();
+  }
+
+  function select(name) {
+    const scene = current();
+    if (!scene || scene.selection === name) return;
+    scene.selection = name;
+    scene.pristine = false;
+    if (scene.origin) scene.trusted = false;
     save();
   }
 
@@ -146,5 +158,5 @@ export function useScenes(examples) {
     save();
   }
 
-  return { store, state, current, add, open, openGist, update, remove, trust, rename };
+  return { store, state, current, add, open, openGist, update, remove, trust, rename, select };
 }

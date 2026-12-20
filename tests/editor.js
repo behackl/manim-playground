@@ -18,7 +18,17 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.route("https://api.github.com/gists/abcde", (route) => route.fulfill({ json: {
-    files: ["one.py", "two.py"].map((filename) => ({ filename, content: source })),
+    files: [
+      ...["one.py", "two.py"].map((filename) => ({ filename, content: source })),
+      { filename: "z.py", content: source + `
+class Helper(Circle): pass
+
+class Last(Scene):
+    def construct(self):
+        self.add(Square())
+        self.wait(1)
+` },
+    ],
   } }));
   await page.addInitScript(() => {
     const send = Worker.prototype.postMessage;
@@ -104,8 +114,34 @@ try {
   await idle();
   assert.ok(!(await auto.isChecked()));
   assert.equal((await runs()).length, 7);
+  const picker = page.locator(".scene-picker select");
+  assert.equal(await picker.count(), 0);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  assert.deepEqual(await picker.locator("option").allTextContents(), ["Last scene (default)", "Shapes", "Last"]);
+  await run();
+  assert.match(await page.locator("#status").textContent(), /Last/);
+  await picker.selectOption("Shapes");
+  assert.ok(await page.locator("#canvas").isHidden());
+  assert.equal(page.url(), `${base}gist/#abcde/z.py?scene=Shapes`);
+  await run();
+  assert.match(await page.locator("#status").textContent(), /Shapes/);
+  await page.screenshot({ path: "test-results/collections/picker.png" });
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  assert.equal(await page.getByLabel("Latest", { exact: true }).inputValue(), page.url());
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Previous", exact: true }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  assert.equal(await picker.inputValue(), "Shapes");
+  await replace(source.replace("Shapes", "Renamed"));
+  assert.match(await page.locator(".scene-picker [role=alert]").textContent(), /not found/);
+  assert.ok(await page.locator("#run").isDisabled());
+  await picker.selectOption("");
+  await replace("class Helper: pass");
+  await page.click("#run");
+  await page.locator(".status-line[data-state=error]").waitFor();
+  assert.match(await page.locator("#log").textContent(), /No Scene subclass/);
   assert.deepEqual(errors, []);
-  console.log("Playhead, errors, coalescing and navigation passed.");
+  console.log("Playhead, Run on change, inline diff and class selection passed.");
 } finally {
   await browser.close();
 }

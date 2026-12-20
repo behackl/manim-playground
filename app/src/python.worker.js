@@ -147,12 +147,13 @@ const ready = load();
 const handlers = {
   ready() {},
 
-  /** Renders the last scene in `code`; every packet goes to the page as it is made. */
-  async run({ code, width, height, frameRate, checkpointEvery }, id) {
+  /** Renders the selected scene, or the last one by default. */
+  async run({ code, sceneName, width, height, frameRate, checkpointEvery }, id) {
     live?.destroy();
     live = null;
     if (/Tex\b|Tex\(/.test(code)) await loadMathJax();
     pyodide.globals.set("_code", code);
+    pyodide.globals.set("_scene_name", sceneName || "");
     pyodide.globals.set("_sink", (packet) => {
       // Copied out of Python's memory (it is reused for the next packet), then moved.
       const bytes = packet.toJs();
@@ -160,7 +161,7 @@ const handlers = {
       post({ type: "packet", id, bytes }, [bytes.buffer]);
     });
     const runOnce = () => toJs(pyodide.runPython(
-      `manim_web.run(_code, None, _sink, ${width}, ${height}, ${frameRate}, ${checkpointEvery})`));
+      `manim_web.run(_code, _scene_name or None, _sink, ${width}, ${height}, ${frameRate}, ${checkpointEvery})`));
     let result = runOnce();
     if (result.error?.includes(MATH_MISSING)) {
       // The scene typesets math after all (axis numbers, a DecimalNumber, ...).
@@ -168,6 +169,9 @@ const handlers = {
       await loadMathJax();
       post({ type: "packet", id, bytes: null }); // the page drops this run's packets
       result = runOnce();
+    }
+    if (!result.error && sceneName && result.scene !== sceneName) {
+      return { error: `Expected scene “${sceneName}”, but Python resolved it to “${result.scene}”.` };
     }
     return result;
   },

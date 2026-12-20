@@ -28,6 +28,14 @@ test("pinned gist links round-trip including a file and GitHub anchor", () => {
   assert.deepEqual(parseGithubUrl(`https://gist.githubusercontent.com/author/${ID}/raw/${revision}/a%20b.py`), source);
 });
 
+test("scene names survive sharing without confusing encoded filenames with parameters", () => {
+  const gist = { kind: "gist", id: ID, file: "a?b.py", scene: "Circles", revision: "a".repeat(40) };
+  assert.deepEqual(parseGistHash(sourcePath(gist).slice(5)), gist);
+  const repo = { kind: "gh", owner: "a", repo: "b", ref: "main", path: "test.py", scene: "Δ" };
+  assert.deepEqual(parseGhHash(sourcePath(repo).slice(3)), repo);
+  assert.match(parseGistHash(`#${ID}/x.py?scene=Bad()`).error, /Invalid/);
+});
+
 test("repository hashes", () => {
   assert.deepEqual(parseGhHash("#ManimCommunity/manim/main/example_scenes/basic.py"), {
     kind: "gh", owner: "ManimCommunity", repo: "manim", ref: "main", path: "example_scenes/basic.py",

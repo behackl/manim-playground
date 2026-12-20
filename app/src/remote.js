@@ -15,12 +15,27 @@ const NAME = /^[\w.-]+$/;
 
 /** `{ kind: "gist", id, file }` from a gist page's hash, or an error. */
 export function parseGistHash(hash) {
+  return parseAddress(hash, gistAddress);
+}
+
+function parseAddress(hash, address) {
+  const [path, query] = hash.replace(/^#\/?/, "").split("?", 2);
   let parts;
   try {
-    parts = decodeURIComponent(hash.replace(/^#\/?/, "")).split("/");
+    parts = decodeURIComponent(path).split("/");
   } catch {
-    return { error: "The gist address is not correctly encoded." };
+    return { error: "The address is not correctly encoded." };
   }
+  const parsed = address(parts);
+  const scene = new URLSearchParams(query).get("scene");
+  if (scene) {
+    if (!/^[_\p{ID_Start}][_\p{ID_Continue}]*$/u.test(scene)) return { error: "Invalid scene class name." };
+    parsed.scene = scene;
+  }
+  return parsed;
+}
+
+function gistAddress(parts) {
   const [id, revision, ...extra] = parts.shift().split("@");
   if (!id) return { error: "No gist given. The address should end in #{gist id}." };
   if (!GIST_ID.test(id)) return { error: `“${id}” is not a gist id.` };
@@ -34,7 +49,10 @@ export function parseGistHash(hash) {
 
 /** `{ kind: "gh", owner, repo, ref, path }` from a gh page's hash, or an error. */
 export function parseGhHash(hash) {
-  const [owner, repo, ref, ...path] = decodeURIComponent(hash.replace(/^#\/?/, "")).split("/");
+  return parseAddress(hash, repoAddress);
+}
+
+function repoAddress([owner, repo, ref, ...path]) {
   if (!owner || !repo || !ref || !path.length || !path.at(-1)) {
     return { error: "The address should end in #{owner}/{repo}/{branch or tag}/{path to a .py file}." };
   }
@@ -102,12 +120,13 @@ export function parseGithubUrl(text) {
 
 /** The playground's address for a source (relative to the site's base). */
 export function sourcePath(source) {
+  const query = source.scene ? `?scene=${encodeURIComponent(source.scene)}` : "";
   const encode = (s) => s.split("/").map(encodeURIComponent).join("/");
   if (source.kind === "gist") {
     const pin = source.revision ? `@${source.revision}` : "";
-    return `gist/#${source.id}${pin}${source.file ? `/${encode(source.file)}` : ""}`;
+    return `gist/#${source.id}${pin}${source.file ? `/${encode(source.file)}` : ""}${query}`;
   }
-  return `gh/#${encode(`${source.owner}/${source.repo}/${source.ref}/${source.path}`)}`;
+  return `gh/#${encode(`${source.owner}/${source.repo}/${source.ref}/${source.path}`)}${query}`;
 }
 
 /** Where the source lives on GitHub, for a link back. */
