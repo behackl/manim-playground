@@ -77,6 +77,7 @@ function onEdit(text) {
   if (autoRun.value) scheduleRun();
 }
 function clearPreview() {
+  comparing.value = false;
   disableAutoRun();
   stage.value?.clear();
   shownSource.value = null;
@@ -280,6 +281,10 @@ function onAddressChange() {
   }
   location.reload();
 }
+
+const comparing = ref(false);
+watch(modified, (changed) => { if (!changed) comparing.value = false; });
+watch(comparing, (show) => editor.compare(show ? scene.value.original : null));
 
 function resetFile() {
   editor.replace(scene.value.original);
@@ -638,6 +643,9 @@ addEventListener("popstate", onAddressChange);
       </details>
       <div v-if="!picking && modified" class="draft-bar">
         <strong>{{ scenes.state.saved ? "Modified locally" : "Modified locally · not saved" }}</strong>
+        <button type="button" class="link" :aria-pressed="comparing" @click="comparing = !comparing">
+          {{ comparing ? "Hide changes" : "Show changes" }}
+        </button>
         <button type="button" class="link" title="Restore this file (undoable)" @click="resetFile">Reset</button>
         <button type="button" class="link" @click="copyOriginal">
           {{ copied === scene.id ? "Original link copied" : "Copy original link" }}

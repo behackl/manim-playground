@@ -59,7 +59,14 @@ try {
     el.dispatchEvent(new Event("input"));
   });
   await replace(source.replace("RED", "BLUE"));
+  await page.getByText("Show changes", { exact: true }).click();
+  assert.match(await editor.locator(".cm-deletedChunk").textContent(), /RED/);
+  assert.match(await editor.locator(".cm-changedLine").first().textContent(), /BLUE/);
+  await page.screenshot({ path: "test-results/collections/diff.png" });
   await run();
+  assert.doesNotMatch((await runs())[1], /RED/);
+  await page.getByText("Hide changes", { exact: true }).click();
+  assert.equal(await editor.locator(".cm-deletedChunk").count(), 0);
   assert.match(await page.locator("#time").textContent(), /1.50 \/ 2.00/);
   assert.equal(await page.locator("#play").getAttribute("aria-label"), "Play");
   await auto.check();

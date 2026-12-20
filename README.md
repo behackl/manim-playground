@@ -125,7 +125,8 @@ quotes and actual line breaks, not escape sequences. Files without a supported
 docstring are listed by filename.
 
 Previous, Next and browser history keep the same Python session open. Edits
-stay in this browser, with the other recent scenes. Reset restores the imported
+stay in this browser, with the other recent scenes. **Show changes** compares
+the editor with the original without changing what runs. Reset restores the imported
 file; Undo brings back your edits. If the gist changes, its new revision opens
 separately. Look for older edits in **Open Scene**. **Copy original link** points
 to the latest gist, not your changes or a pinned revision.

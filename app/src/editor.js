@@ -1,6 +1,7 @@
 import { EditorView, basicSetup } from "codemirror";
 import { Decoration, WidgetType, keymap } from "@codemirror/view";
-import { EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
+import { Compartment, EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
+import { unifiedMergeView } from "@codemirror/merge";
 import { foldable, foldEffect, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { python, pythonLanguage } from "@codemirror/lang-python";
 import { HighlightStyle } from "@codemirror/language";
@@ -124,8 +125,9 @@ const theme = [
 ];
 
 export function createEditor(parent, { doc, onChange, onRun }) {
+  const diff = new Compartment();
   const extensions = [
-    basicSetup, python(),
+    basicSetup, python(), diff.of([]),
     EditorView.contentAttributes.of({ "aria-label": "Scene Python source" }),
     // Completion loads on first use of the editor (python.worker.js).
     EditorView.domEventHandlers({ focus: () => completion.warmUp(), keydown: () => completion.warmUp() }),
@@ -155,6 +157,11 @@ export function createEditor(parent, { doc, onChange, onRun }) {
         if (range) view.dispatch({ effects: foldEffect.of(range) });
       }
       view.scrollDOM.scrollTop = view.scrollDOM.scrollLeft = 0;
+    },
+    // Reconfigure the same editor so selection, history and the document survive.
+    compare(original) {
+      const extension = original == null ? [] : unifiedMergeView({ original, mergeControls: false });
+      view.dispatch({ effects: diff.reconfigure(extension) });
     },
     /** Reset just this file, in one undoable edit. */
     replace(text) {
