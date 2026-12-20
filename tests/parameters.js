@@ -1,10 +1,10 @@
-// Run the pilot as a shared scene, with real CodeMirror, Jedi and Manim.
+// Exercise every control in one shared fixture with real CodeMirror, Jedi and Manim.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 
 const base = process.argv[2] ?? "http://localhost:5173/manim/web/";
-const source = await readFile("app/src/examples/gradient_controls.py", "utf8");
+const source = await readFile("tests/fixtures/gradient_controls.py", "utf8");
 const browser = await chromium.launch({
   executablePath: process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   args: ["--enable-unsafe-webgpu", "--enable-features=Vulkan"],

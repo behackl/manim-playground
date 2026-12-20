@@ -52,7 +52,7 @@ pnpm test              # unit tests (timeline, scenes, GitHub links)
 pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm dev
 pnpm test:collections  # Chrome with WebGPU and a mock gist; needs pnpm dev
 pnpm test:editor       # rerenders and editing in Chrome; needs pnpm dev
-pnpm test:parameters   # pilot controls in Chrome; needs pnpm dev
+pnpm test:parameters   # parameter controls in Chrome; needs pnpm dev
 ```
 
 `test:examples` takes `--url` (default the dev server), `--out` (default
@@ -107,27 +107,29 @@ top-level classes whose bases end in `Scene` or inherit from a class it
 recognizes. It doesn't execute Python to find aliases or dynamic definitions.
 A shared file link can select a class, e.g. `gist/#<id>/demo.py?scene=Circles`.
 
-## Prototype: parameter controls
+## Parameter controls
 
-Open **Gradient controls** in the gallery, then turn on **Run on change** to
-see the result after releasing a slider. The controls edit Python assignments
-in the editor. Hover over a control or focus it to highlight the corresponding
-line. Click its label to select the assigned value in the editor.
+Try **Graph with an updater** to change the damping of a wave, **3D surface**
+to adjust the material’s roughness, or **Many dots** to reshape the spiral.
+Turn on **Run on change** to see the result after releasing a slider.
+
+The controls edit Python assignments in the editor. Hover over a control
+or focus it to highlight the corresponding line. Click its label to select
+the assigned value in the editor.
 Undo, local drafts and downloads use that same source.
 Share links still point to the original gist; use **Download edited .py**
 in Share to send the modified file. A shared file still needs a first Run.
 
 Add a comment to a single top-level assignment per variable. All controls
-accept an optional `label="…"` keyword. Otherwise `start_color` becomes
-**Start color**, for example.
+accept an optional `label="…"` keyword. Otherwise `surface_color` becomes
+**Surface color**, for example.
 
 ```python
-angle = 30          # @slider(0, 360, step=15, label="Angle (°)")
-opacity = 0.9       # @slider(min=0, max=1, step=0.05)
-start_color = RED   # @color
-end_color = TEAL    # @select(TEAL, BLUE, PURPLE, YELLOW)
-show_stroke = True  # @checkbox(label="Show outline")
-stroke_width = 5    # @number(min=0, step=0.5, label="Outline width")
+surface_color = BLUE  # @color
+roughness = 0.35      # @slider(0, 1, step=0.05)
+rotate_camera = True  # @checkbox
+easing = linear       # @select(linear, smooth, there_and_back)
+sample_x = 2          # @number(min=-6, max=6, step=0.1, label="Dot x-coordinate")
 ```
 
 - `@slider(min, max, step=1)` accepts positional and keyword arguments.
