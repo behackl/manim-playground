@@ -25,8 +25,11 @@ try {
     };
   });
   const runs = () => page.evaluate(() => window.runs);
-  const angle = page.getByRole("slider", { name: "angle" });
-  const stroke = page.getByRole("checkbox", { name: "show_stroke" });
+  const angle = page.getByRole("slider", { name: "Angle (°)" });
+  const stroke = page.getByRole("checkbox", { name: "Show outline" });
+  const width = page.getByRole("spinbutton", { name: "Outline width" });
+  const end = page.getByRole("combobox", { name: "End color" });
+  const start = page.getByLabel("Start color");
   const editor = page.locator(".cm-content");
   const button = (name) => page.getByRole("button", { name, exact: true });
   const idle = async () => {
@@ -41,9 +44,18 @@ try {
   assert.ok(await angle.evaluate((el) => document.activeElement === el));
   await editor.press("ControlOrMeta+z");
   assert.equal(await angle.inputValue(), "45");
+  assert.equal(await start.inputValue(), "#fc6255");
+  await start.fill("#feac10");
+  await end.selectOption("PURPLE");
+  await width.fill("-1");
+  await width.blur();
+  assert.equal(await width.inputValue(), "5");
+  await width.fill("7.5");
+  await width.blur();
   await stroke.uncheck();
-  await page.getByLabel("start_color").fill("#feac10");
-  const edited = source.replace("angle = 30", "angle = 45").replace("True", "False").replace("#FF785A", "#feac10");
+  const edited = source.replace("angle = 30", "angle = 45").replace("True", "False")
+    .replace("RED", '"#feac10"').replace("end_color = TEAL", "end_color = PURPLE")
+    .replace("stroke_width = 5", "stroke_width = 7.5");
   await button("Share").click();
   const download = page.waitForEvent("download");
   await button("Download edited .py").click();
@@ -53,6 +65,9 @@ try {
   await page.keyboard.press("Escape");
   await button("Reset").click();
   assert.ok(await stroke.isChecked());
+  assert.equal(await end.inputValue(), "TEAL");
+  assert.equal(await width.inputValue(), "5");
+  assert.equal(await start.inputValue(), "#fc6255");
   assert.equal(await angle.inputValue(), "30");
 
   // A stale event from an open picker must not overwrite newly typed code.
@@ -64,6 +79,8 @@ try {
   await editor.press("ControlOrMeta+a");
   await page.keyboard.insertText("# moved\n" + edited);
   await page.evaluate(() => window.oldInput.dispatchEvent(new Event("change")));
+  assert.equal(await end.inputValue(), "PURPLE");
+  assert.equal(await width.inputValue(), "7.5");
   assert.equal(await angle.inputValue(), "45");
   assert.deepEqual(await runs(), []);
   await button("Run").click();
@@ -73,6 +90,7 @@ try {
   await page.waitForTimeout(650);
   assert.equal((await runs()).length, 1);
   await page.getByLabel("Run on change").check();
+  await angle.scrollIntoViewIfNeeded();
   const box = await angle.boundingBox();
   await page.mouse.move(box.x + 10, box.y + box.height / 2);
   await page.mouse.down();
@@ -85,7 +103,8 @@ try {
   assert.match((await runs())[1], /angle = 360/);
   await page.screenshot({ path: "test-results/parameters/desktop.png" });
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.screenshot({ path: "test-results/parameters/phone.png", fullPage: true });
+  await page.locator(".parameters").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/parameters/phone.png" });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
   assert.deepEqual(errors, []);
   console.log("Parameter edits, undo, download, review and Run on change passed.");

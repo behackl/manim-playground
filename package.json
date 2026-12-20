@@ -28,7 +28,6 @@
     "@codemirror/view": "^6.44.2",
     "@lezer/highlight": "^1.2.5",
     "codemirror": "6.0.2",
-    "json5": "^2.2.3",
     "mathjax-full": "3.2.2",
     "mediabunny": "^1.66.5",
     "pyodide": "314.0.8",

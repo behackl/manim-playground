@@ -21,6 +21,24 @@ function revision(dir) {
 const manifest = resolve(app, "public/artifacts.json");
 const artifacts = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")) : {};
 
+// Read the constants from the same Manim as the player without importing
+// Python. The picker also works before the worker starts or in code-only mode.
+function manimColors() {
+  const file = "manim/utils/color/manim_colors.py";
+  let source;
+  try {
+    source = execFileSync("unzip", ["-p", resolve(app, "public/manim-src.zip"), file],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    const path = resolve(process.env.MANIM_DIR ?? resolve(app, "../vendor/manim"), file);
+    if (!existsSync(path)) return {};
+    source = readFileSync(path, "utf8");
+  }
+  const colors = {};
+  for (const [, name, hex] of source.matchAll(/^(\w+) = ManimColor\(["'](#[\da-f]{6})["']\)/gim)) colors[name] = hex;
+  return colors;
+}
+
 // MathJax for the Python worker, as one self-contained file (assets/mathjax.js)
 // that the worker imports by URL on first use. Bundled with the worker, it
 // would share a chunk that imports the worker's own file, and Safari runs a
@@ -52,6 +70,7 @@ function mathjaxBundle() {
 export default defineConfig({
   root: app,
   define: {
+    "import.meta.env.MANIM_COLORS": JSON.stringify(manimColors()),
     "import.meta.env.PLAYGROUND_BUILD": JSON.stringify(revision(import.meta.dirname)),
     "import.meta.env.MANIM_BUILD": JSON.stringify(artifacts.manimRevision ??
       revision(resolve(import.meta.dirname, "vendor/manim")) + " (checkout)"),

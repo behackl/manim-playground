@@ -110,24 +110,36 @@ A shared file link can select a class, e.g. `gist/#<id>/demo.py?scene=Circles`.
 ## Prototype: parameter controls
 
 Open **Gradient controls** in the gallery, then turn on **Run on change** to
-see the result after releasing a slider. The controls edit Python literals
+see the result after releasing a slider. The controls edit Python assignments
 in the editor. Undo, local drafts and downloads use that same source.
 Share links still point to the original gist; use **Download edited .py**
 in Share to send the modified file. A shared file still needs a first Run.
 
-The prototype understands a subset of [Colab Forms](https://colab.research.google.com/notebooks/snippets/forms.ipynb).
-Use a single top-level assignment per variable:
+Add a comment to a single top-level assignment per variable. All controls
+accept an optional `label="…"` keyword. Otherwise `start_color` becomes
+**Start color**, for example.
 
 ```python
-angle = 30  # @param {type: "slider", min: 0, max: 360, step: 15}
-opacity = 0.9  # @param {type: "slider", min: 0, max: 1, step: 0.05}
-start_color = "#FF785A"  # @param {type: "string"}
-show_stroke = True  # @param {type: "boolean"}
+angle = 30          # @slider(0, 360, step=15, label="Angle (°)")
+opacity = 0.9       # @slider(min=0, max=1, step=0.05)
+start_color = RED   # @color
+end_color = TEAL    # @select(TEAL, BLUE, PURPLE, YELLOW)
+show_stroke = True  # @checkbox(label="Show outline")
+stroke_width = 5    # @number(min=0, step=0.5, label="Outline width")
 ```
 
-Slider values must lie on a step (default 1) starting from the minimum.
-The playground displays six-digit hex strings as color pickers. Other
-strings, expressions and unsupported annotations remain ordinary code.
+- `@slider(min, max, step=1)` accepts positional and keyword arguments.
+  Values must be on a step starting at the minimum.
+- `@number` accepts decimals. Its `min`, `max` and `step` are all optional.
+- `@select` offers a list of bare Python names or simple literals, e.g.
+  `@select(linear, smooth)` or `@select("circle", "square")`. The current
+  value must be one of the choices.
+- `@color` recognizes Manim color constants and quoted six-digit hex colors.
+  Picking a new color writes a quoted hex string.
+- `@checkbox` switches between `True` and `False`.
+
+The editor parses these comments without running Python. Calls, computed
+expressions, duplicate assignments and malformed controls stay ordinary code.
 
 ## Collections
 
