@@ -58,6 +58,11 @@ browsers instead of Chrome (install them with
 `node node_modules/playwright-core/cli.js install firefox webkit`). Firefox
 opens a window: headless, its WebGPU is blocklisted.
 
+`node tests/safari.js [URL]` runs every example in the real Safari through
+`safaridriver` (start it with `safaridriver -p 4444`; Safari needs "Allow
+remote automation" in its Developer settings). Playwright's WebKit misses
+some Safari-only behaviour, so check Safari before deploying.
+
 `pnpm thumbnails` runs the same and writes the gallery's thumbnails to
 `src/examples/thumbnails/`; commit them when an example changes.
 
