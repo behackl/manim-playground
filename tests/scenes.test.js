@@ -7,7 +7,7 @@ globalThis.localStorage = {
   getItem: (key) => storage.get(key) ?? null,
   setItem: (key, value) => storage.set(key, String(value)),
 };
-const { sceneName, useScenes } = await import("../src/scenes.js");
+const { sceneName, useScenes } = await import("../app/src/scenes.js");
 
 const EXAMPLES = [{ id: "text", title: "Text" }, { id: "throw", title: "Throw balls" }];
 beforeEach(() => storage.clear());
@@ -108,7 +108,7 @@ test("an upstream change never replaces or inherits trust from an edited draft",
 });
 
 test("a title of the user's own, else the class name", async () => {
-  const { displayName } = await import("../src/scenes.js");
+  const { displayName } = await import("../app/src/scenes.js");
   const scenes = useScenes(EXAMPLES);
   const scene = scenes.add("class MyScene(Scene): pass");
   assert.equal(displayName(scene), "MyScene");

@@ -5,7 +5,7 @@
 //
 // --url    the page; default the dev server (pnpm dev)
 // --out    the screenshots; default test-results/examples
-// --thumbnails   also write the gallery's thumbnails to src/examples/thumbnails/
+// --thumbnails   also write the gallery's thumbnails to app/src/examples/thumbnails/
 // names    run only the examples whose id contains one of them
 // --browser firefox|webkit: Playwright's builds of those instead
 // (`node node_modules/playwright-core/cli.js install firefox`). Firefox runs in
@@ -94,7 +94,7 @@ async function pose(example) {
 }
 await page.keyboard.press("Escape");
 let failed = 0;
-const webps = {}; // written at the end: new files under src/ reload the dev server's page
+const webps = {}; // written at the end: new files under app/src/ reload the dev server's page
 for (const id of ids) {
   if (only.length && !only.some((s) => id.includes(s))) continue;
   const before = errors.length;
@@ -115,5 +115,5 @@ for (const id of ids) {
   if (bad) console.log(log.slice(-800), errors.slice(before).join("\n").slice(0, 800));
 }
 await browser.close();
-for (const [id, webp] of Object.entries(webps)) writeFileSync(`src/examples/thumbnails/${id}.webp`, webp);
+for (const [id, webp] of Object.entries(webps)) writeFileSync(`app/src/examples/thumbnails/${id}.webp`, webp);
 process.exit(failed ? 1 : 0);

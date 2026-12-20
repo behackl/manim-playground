@@ -1,12 +1,12 @@
 #!/bin/sh
 # Builds manim's artifacts for the playground:
-#   src/player/     the WASM player (manim's native crate, feature "web"),
+#   app/src/player/     the WASM player (manim's native crate, feature "web"),
 #                   bundled by Vite
-#   public/manim-src.zip   manim's Python source and the browser helpers (web/py/)
-#   public/manim_text-*.whl, public/fonts/   the manim-text wheel and Inter
-#   public/wheels/  manim's pure-Python dependencies that Pyodide doesn't ship
+#   app/public/manim-src.zip   manim's Python source and the browser helpers (web/py/)
+#   app/public/manim_text-*.whl, app/public/fonts/   the manim-text wheel and Inter
+#   app/public/wheels/  manim's pure-Python dependencies that Pyodide doesn't ship
 #                   (pinned in scripts/wheels.txt), so the page needn't ask PyPI
-#   public/artifacts.json  the wheels' file names, for the page
+#   app/public/artifacts.json  the wheels' file names, for the page
 #
 # MANIM_DIR and MANIM_TEXT_DIR default to the submodules under vendor/;
 # point them at a working tree to work on both repositories at once.
@@ -18,7 +18,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 manim=$(cd "${MANIM_DIR:-$root/vendor/manim}" && pwd)
 manim_text=$(cd "${MANIM_TEXT_DIR:-$root/vendor/manim-text}" && pwd)
 fonts=${INTER_FONTS:-$HOME/Library/Fonts}
-out=$root/public
+out=$root/app/public
 
 wheel=$(ls "$manim_text"/dist-pyodide/manim_text-*-pyemscripten_*.whl 2>/dev/null | head -n 1 || true)
 if [ -z "$wheel" ]; then
@@ -32,8 +32,8 @@ mkdir -p "$out/fonts"
 echo "player: $manim/native"
 (cd "$manim/native" && cargo build --release --lib --target wasm32-unknown-unknown \
     --no-default-features --features web)
-rm -rf "$root/src/player"
-wasm-bindgen --target web --out-dir "$root/src/player" --out-name manim \
+rm -rf "$root/app/src/player"
+wasm-bindgen --target web --out-dir "$root/app/src/player" --out-name manim \
     "$manim/native/target/wasm32-unknown-unknown/release/_native.wasm"
 
 echo "python: $manim"

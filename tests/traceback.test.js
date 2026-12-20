@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { sceneError } from "../src/traceback.js";
+import { sceneError } from "../app/src/traceback.js";
 
 test("an error in construct", () => {
   const error = sceneError(`Traceback (most recent call last):

@@ -4,7 +4,7 @@ import test from "node:test";
 import {
   FetchError, chooseFile, fetchGist, fetchRepoFile, parseGhHash, parseGistHash, parseGithubUrl,
   sourceLabel, sourcePath, sourceUrl,
-} from "../src/remote.js";
+} from "../app/src/remote.js";
 
 const ID = "8f4f20876e1ebcebedff92420d394873";
 

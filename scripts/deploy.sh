@@ -4,14 +4,14 @@
 #   sh scripts/deploy.sh           a dry run: what would change on the server
 #   sh scripts/deploy.sh --go      build and deploy
 #
-# The artifacts in public/ (pnpm build:artifacts) must be there. The server
+# The artifacts in app/public/ (pnpm build:artifacts) must be there. The server
 # directory gets exactly dist/: files that aren't in it are deleted.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 target=${DEPLOY_TARGET:-www-data@benjamin:/var/www/behackl.dev/manim/web/}
 cd "$root"
 
-for file in public/manim-src.zip public/artifacts.json src/player/manim_bg.wasm; do
+for file in app/public/manim-src.zip app/public/artifacts.json app/src/player/manim_bg.wasm; do
   if [ ! -e "$file" ]; then
     echo "error: $file is missing; run pnpm build:artifacts first." >&2
     exit 1

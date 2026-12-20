@@ -17,10 +17,10 @@ submodules; the app's build artifacts come from them.
 
 1. Build the manim-text Pyodide wheel in the manim-text checkout (see its
    README, "Building"); it lands in `dist-pyodide/`.
-2. `pnpm build:artifacts` builds the WASM player into `src/player/` and
-   manim's Python source into `public/`, copies the wheel and the Inter fonts
-   to `public/`, and downloads manim's pure-Python dependencies that Pyodide
-   doesn't ship (pinned in `scripts/wheels.txt`) into `public/wheels/`.
+2. `pnpm build:artifacts` builds the WASM player into `app/src/player/` and
+   manim's Python source into `app/public/`, copies the wheel and the Inter fonts
+   to `app/public/`, and downloads manim's pure-Python dependencies that Pyodide
+   doesn't ship (pinned in `scripts/wheels.txt`) into `app/public/wheels/`.
 
 Needs cargo with the `wasm32-unknown-unknown` target, the `wasm-bindgen` CLI
 at the version in manim's `native/Cargo.lock`, `zip`, and `curl`.
@@ -36,6 +36,9 @@ MANIM_DIR=~/code/manim-worktrees/wire MANIM_TEXT_DIR=~/code/manim-text pnpm buil
 `~/Library/Fonts`).
 
 ## Develop and build
+
+`app/` is the Vite root (HTML pages, `src/` and `public/`). Run all commands
+from the repository root.
 
 ```sh
 pnpm dev      # http://localhost:5173/manim/web/
@@ -65,7 +68,7 @@ remote automation" in its Developer settings). Playwright's WebKit misses
 some Safari-only behaviour, so check Safari before deploying.
 
 `pnpm thumbnails` runs the same and writes the gallery's thumbnails to
-`src/examples/thumbnails/`; commit them when an example changes.
+`app/src/examples/thumbnails/`; commit them when an example changes.
 
 ## Pages
 

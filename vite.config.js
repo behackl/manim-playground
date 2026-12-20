@@ -1,5 +1,9 @@
 import { resolve } from "node:path";
 import { build, defineConfig } from "vite";
+import vue from "@vitejs/plugin-vue";
+import tailwindcss from "@tailwindcss/vite";
+
+const app = resolve(import.meta.dirname, "app");
 
 // MathJax for the Python worker, as one self-contained file (assets/mathjax.js)
 // that the worker imports by URL on first use. Bundled with the worker, it
@@ -19,19 +23,18 @@ function mathjaxBundle() {
           outDir,
           emptyOutDir: false,
           copyPublicDir: false, // public/ is the site's, copied once by the outer build
-          lib: { entry: resolve(import.meta.dirname, "src/mathjax.js"), formats: ["es"], fileName: () => "mathjax.js" },
+          lib: { entry: resolve(app, "src/mathjax.js"), formats: ["es"], fileName: () => "mathjax.js" },
           rollupOptions: { output: { inlineDynamicImports: true } },
         },
       });
     },
   };
 }
-import vue from "@vitejs/plugin-vue";
-import tailwindcss from "@tailwindcss/vite";
 
 // A multi-page build: every route is a real directory with an index.html,
 // and its data follows in the hash, so the server needs no routing rules.
 export default defineConfig({
+  root: app,
   base: "/manim/web/",
   plugins: [vue(), tailwindcss(), mathjaxBundle()],
   optimizeDeps: {
@@ -51,11 +54,13 @@ export default defineConfig({
     rollupOptions: { output: { entryFileNames: "assets/[name]-[hash].js", chunkFileNames: "assets/[name]-[hash].js" } },
   },
   build: {
+    outDir: "../dist",
+    emptyOutDir: true,
     rollupOptions: {
       input: {
-        main: resolve(import.meta.dirname, "index.html"),
-        gist: resolve(import.meta.dirname, "gist/index.html"),
-        gh: resolve(import.meta.dirname, "gh/index.html"),
+        main: resolve(app, "index.html"),
+        gist: resolve(app, "gist/index.html"),
+        gh: resolve(app, "gh/index.html"),
       },
       output: {
         // behackl.dev's nginx serves .mjs as application/octet-stream.

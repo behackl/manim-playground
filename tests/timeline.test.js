@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { packetAt, rulerTicks, seekPlan, timelineMarks } from "../src/timeline.js";
+import { packetAt, rulerTicks, seekPlan, timelineMarks } from "../app/src/timeline.js";
 
 test("a frozen wait covers many frames without advancing the packet", () => {
   const spans = [[0, 1, 0], [1, 60, 1], [61, 1, 2]];
@@ -55,7 +55,7 @@ test("blocks and sections are placed in percent of the duration", () => {
 });
 
 test("animation labels", async () => {
-  const { animationLabel } = await import("../src/timeline.js");
+  const { animationLabel } = await import("../app/src/timeline.js");
   assert.equal(animationLabel("manim.animation.creation.Create"), "Create");
   assert.equal(animationLabel("manim.animation.transform._MethodAnimation"), "animate");
   assert.equal(animationLabel("manim.animation.speedmodifier._Private"), "Private");
