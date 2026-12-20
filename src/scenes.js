@@ -84,10 +84,20 @@ export function useScenes(examples) {
     dropPristine();
     const scene = { id: newId(), code, name: sceneName(code), title, example, edited: Date.now(), pristine: true,
                     origin, trusted: !origin };
+    if (origin?.kind === "gist") scene.original = code;
     store.list.unshift(scene);
     store.current = scene.id;
     save();
     return scene;
+  }
+
+  // Match a gist by the file we imported, never by the text now in the editor.
+  // Keep the text check even without a revision (and don't guess for old drafts).
+  function openGist(origin, original) {
+    const known = store.list.find((s) => s.origin?.kind === "gist"
+      && s.origin.id === origin.id && s.origin.file === origin.file
+      && s.origin.revision === origin.revision && s.original === original);
+    return known ? open(known.id) : add(original, null, origin, origin.file.replace(/\.py$/i, ""));
   }
 
   function open(id) {
@@ -101,6 +111,8 @@ export function useScenes(examples) {
     const scene = current();
     if (!scene || scene.code === code) return;
     scene.code = code;
+    // Resetting a draft can reintroduce external code the visitor removed before Run.
+    if (scene.original === code) scene.trusted = false;
     scene.pristine = false;
     scene.name = sceneName(code);
     scene.edited = Date.now();
@@ -134,5 +146,5 @@ export function useScenes(examples) {
     save();
   }
 
-  return { store, state, current, add, open, update, remove, trust, rename };
+  return { store, state, current, add, open, openGist, update, remove, trust, rename };
 }

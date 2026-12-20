@@ -149,6 +149,11 @@ export function createEditor(parent, { doc, onChange, onRun }) {
       view.setState(state(text));
       view.scrollDOM.scrollTop = view.scrollDOM.scrollLeft = 0;
     },
+    /** Reset just this file, in one undoable edit. */
+    replace(text) {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text },
+                      selection: { anchor: 0 }, scrollIntoView: true, userEvent: "reset" });
+    },
     code: () => view.state.doc.toString(),
     /** Marks `error` ({ line, column, message }) and scrolls to it; null clears. */
     showError(error) {

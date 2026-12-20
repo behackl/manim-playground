@@ -110,7 +110,7 @@ export class FetchError extends Error {
 const MAX_BYTES = 1_000_000;
 
 /**
- * A gist's Python files: `{ owner, description, files: [{ name, content }], url }`.
+ * A gist and its current revision, with the Python files in reading order.
  * Errors are FetchErrors with a message for people.
  */
 export async function fetchGist(id, fetcher = fetch) {
@@ -149,7 +149,10 @@ export async function fetchGist(id, fetcher = fetch) {
     }
     files.push({ name: file.filename, content });
   }
+  const order = new Intl.Collator("en", { numeric: true });
+  files.sort((a, b) => order.compare(a.name, b.name));
   return {
+    revision: gist.history?.[0]?.version ?? null,
     owner: gist.owner?.login ?? null,
     description: gist.description || "",
     files,

@@ -78,6 +78,18 @@ test("a gist's Python files; truncated ones from the raw URL", async () => {
   assert.equal(result.owner, "behackl");
 });
 
+test("gist files follow natural filename order within a revision", async () => {
+  const files = ["10_materials.py", "2 gradients.py", "1_colors.py"]
+    .map((filename) => ({ filename, content: "pass" }));
+  const gist = await fetchGist(ID, async () => respond(200, {
+    history: [{ version: "abc" }, { version: "def" }], files,
+  }));
+  assert.equal(gist.revision, "abc");
+  assert.deepEqual(gist.files.map((file) => file.name), ["1_colors.py", "2 gradients.py", "10_materials.py"]);
+  const source = { kind: "gist", id: ID, file: gist.files[1].name };
+  assert.deepEqual(parseGistHash(sourcePath(source).slice(5)), source);
+});
+
 test("gist errors are for people", async () => {
   await assert.rejects(fetchGist(ID, async () => respond(404, {})), (e) => e instanceof FetchError && /no gist/.test(e.message));
   const reset = String(Math.floor(Date.now() / 1000) + 600);

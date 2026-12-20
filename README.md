@@ -47,6 +47,7 @@ pnpm build    # dist/, for /manim/web/
 ```sh
 pnpm test              # unit tests (timeline, scenes, GitHub links)
 pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm dev
+pnpm test:collections  # Chrome with WebGPU and a mock gist; needs pnpm dev
 ```
 
 `test:examples` takes `--url` (default the dev server), `--out` (default
@@ -81,6 +82,19 @@ Code from a link is shown but not run until you press Run: code in the
 playground can reach the page (`import js`). Gists come from GitHub's API,
 which allows 60 requests an hour per IP without a token; repository files come
 from `raw.githubusercontent.com`, which has no such limit.
+
+## Collections
+
+Put one runnable scene per Python file in a gist. Number the files to set the
+reading order (`2_gradients.py` comes before `10_materials.py`). No config file
+is needed. Share the gist link for the overview, or pick a scene and copy the
+address to start there.
+
+Previous, Next and browser history keep the same Python session open. Edits
+stay in this browser, with the other recent scenes. Reset restores the imported
+file; Undo brings back your edits. If the gist changes, its new revision opens
+separately. Look for older edits in **Open Scene**. **Copy original link** points
+to the latest gist, not your changes or a pinned revision.
 
 ## Deploy
 

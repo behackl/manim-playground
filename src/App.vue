@@ -11,6 +11,7 @@ import { Stopped, startPython } from "./python.js";
 import { SIZE, createStage } from "./stage.js";
 import { encodeVideo, videoFormat } from "./video.js";
 import { setTheme, themeChoice } from "./theme.js";
+import CollectionNav from "./CollectionNav.vue";
 import Gallery from "./Gallery.vue";
 import Spinner from "./Spinner.vue";
 import Timeline from "./Timeline.vue";
@@ -49,7 +50,6 @@ if (!scenes.current()) scenes.add(STARTER);
 const importing = props.source !== "examples";
 const code = ref(scenes.current().code);
 const shownSource = ref(null);
-const sceneName = ref("");
 const gallery = ref(null);
 const openMenu = ref(null); // "scene" or "download"
 let editor = null;
@@ -72,18 +72,25 @@ function onEdit(text) {
   code.value = text;
   scenes.update(text);
 }
-function show(opened, { interactive = false } = {}) {
-  // Leaving a link's page state (an error, the file list) for another scene;
-  // the address then no longer names what is open.
-  if (remote.value && remote.value.state !== "ready") {
+function clearPreview() {
+  stage.value?.clear();
+  shownSource.value = null;
+  if (!ready.value || restarting.value) return;
+  log.value = "";
+  if (playback.value.building) setStatus("building", "Finishing the previous scene…");
+  else setStatus("ready", picking.value ? "Pick a scene" : "Ready · press Run");
+}
+function show(opened, { interactive = false, fromLink = false } = {}) {
+  if (!fromLink && remote.value) {
     remote.value = null;
     history.replaceState(null, "", import.meta.env.BASE_URL);
   }
+  clearPreview();
   code.value = opened.code;
   editor.load(opened.code);
   openMenu.value = null;
-  // Code from a link waits for the user's Run (see remote).
-  if (opened.trusted !== false) run({ interactive });
+  // Following a link, including Back/Forward, is never a request to run Python.
+  if (!fromLink && opened.trusted !== false) run({ interactive });
 }
 function newScene() {
   show(scenes.add(STARTER));
@@ -98,7 +105,7 @@ function openExample(id) {
   show(scenes.add(chosen.source, chosen.id), { interactive: chosen.interactive });
 }
 function openScene(id) {
-  if (id !== scenes.store.current) show(scenes.open(id));
+  if (picking.value || id !== scenes.store.current) show(scenes.open(id));
 }
 function removeScene(id) {
   const wasCurrent = id === scenes.store.current;
@@ -109,8 +116,7 @@ function removeScene(id) {
 function restoreExample() {
   openMenu.value = null;
   if (!confirm(`Replace this scene with the original “${example.value.title}”?`)) return;
-  editor.load(example.value.source);
-  onEdit(example.value.source);
+  editor.replace(example.value.source);
   editor.focus();
 }
 function save(blob, name) {
@@ -175,20 +181,30 @@ const toggleMenu = (name) => { openMenu.value = openMenu.value === name ? null :
 // user presses Run: code in the playground can reach the page (`import js`),
 // so a link must not run code nobody has read.
 const remote = ref(null); // { state: "loading" | "choose" | "ready" | "error", ... }
-// The gist of this page, kept for its file list: Back and "All files" show the
-// list again without another API request (60 an hour).
+// Keep the whole gist while navigating: one GitHub API request per visit.
 let gistCache = null;
-// Nothing of the user's own to show while the page is about a link (loading,
-// the file list, an error): no run, an empty preview.
 const picking = computed(() => !!remote.value && remote.value.state !== "ready");
-const otherFiles = computed(() =>
-  remote.value?.state === "ready" && gistCache && origin.value?.kind === "gist"
-  && origin.value.id === gistCache.id && gistCache.files.length > 1);
+const modified = computed(() => scene.value?.original != null && scene.value.original !== code.value);
 const untrusted = computed(() => scene.value?.trusted === false && (!remote.value || remote.value.state === "ready"));
 const origin = computed(() => scene.value?.origin ?? null);
 const originLabel = computed(() => origin.value && sourceLabel(origin.value));
 const originUrl = computed(() => origin.value && sourceUrl(origin.value));
 const home = import.meta.env.BASE_URL;
+
+const HINT_KEY = "manim.playground.gist-file-hint";
+function openSource(source) {
+  try {
+    if (source.fileHint) sessionStorage.setItem(HINT_KEY, source.fileHint);
+  } catch { /* Without storage the gist opens at the overview. */ }
+  location.href = home + sourcePath(source);
+}
+function takeHint() {
+  try {
+    const hint = sessionStorage.getItem(HINT_KEY);
+    sessionStorage.removeItem(HINT_KEY);
+    return hint;
+  } catch { return null; }
+}
 
 async function loadRemote() {
   const parsed = props.source === "gist" ? parseGistHash(location.hash) : parseGhHash(location.hash);
@@ -201,87 +217,76 @@ async function loadRemote() {
     if (parsed.kind === "gh") {
       if (!/\.py$/i.test(parsed.path)) throw new Error(`${parsed.path} is not a Python file.`);
       const text = await fetchRepoFile(parsed);
-      openRemote(text, parsed);
+      if (!remote.value) return; // the visitor opened a local scene instead
+      const known = scenes.store.list.find((s) =>
+        JSON.stringify(s.origin) === JSON.stringify(parsed) && s.code === text);
+      const title = parsed.path.split("/").at(-1).replace(/\.py$/i, "");
+      remote.value = { state: "ready" };
+      show(known ? scenes.open(known.id) : scenes.add(text, null, parsed, title), { fromLink: true });
       return;
     }
-    const gist = gistCache?.id === parsed.id ? gistCache : { id: parsed.id, ...(await fetchGist(parsed.id)) };
-    gistCache = gist;
+    const gist = await fetchGist(parsed.id);
+    if (!remote.value) return;
     if (!gist.files.length) throw new Error("This gist has no Python (.py) files.");
-    // A file named only by a pasted gist URL's #file-… anchor (openSource).
-    const hint = sessionStorage.getItem(HINT_KEY);
-    sessionStorage.removeItem(HINT_KEY);
-    const file = chooseFile(gist.files, parsed.file, hint);
-    if (parsed.file && !file) throw new Error(`This gist has no file ${parsed.file}.`);
-    if (file) openRemote(file.content, { ...parsed, file: file.name }, gist.owner);
-    else showFileList(gist, parsed);
+    gistCache = { id: parsed.id, ...gist };
+    selectGist(parsed.file, { hint: takeHint() });
   } catch (error) {
-    remote.value = { state: "error", message: error.message };
+    if (remote.value) remote.value = { state: "error", message: error.message };
   }
 }
-function showFileList(gist, parsed) {
-  remote.value = { state: "choose", gist, parsed };
-  stage.value?.clear();
-  shownSource.value = null;
-  if (ready.value) setStatus("ready", `${gist.files.length} Python files in this gist · pick one`);
-}
-function openRemote(text, source, owner = null, { fromList = false } = {}) {
-  // The same link again: open the scene it made, unless that was edited away.
-  const known = scenes.store.list.find((s) =>
-    JSON.stringify(s.origin) === JSON.stringify(source) && s.code === text);
-  // Named after the file: in a gist of several scenes, that tells them apart.
-  const title = source.kind === "gist" ? source.file.replace(/\.py$/i, "")
-    : source.path.split("/").at(-1).replace(/\.py$/i, "");
-  const opened = known ? scenes.open(known.id) : scenes.add(text, null, source, title);
-  remote.value = { state: "ready", owner };
-  // The address names what is open. A file picked from the list gets its own
-  // history entry, so Back returns to the list.
-  const address = home + sourcePath(source);
-  if (location.pathname + location.hash !== address) {
-    if (fromList) history.pushState({ fromList: true }, "", address);
-    else history.replaceState(history.state, "", address);
-  }
-  show(opened);
-}
-// Another scene on a gist/gh page: the address no longer names what is open.
-watch(() => scenes.store.current, () => {
-  const source = scene.value?.origin;
-  const here = location.pathname.slice(home.length) + location.hash;
-  if (importing && remote.value?.state === "ready" && (!source || sourcePath(source) !== here)) {
-    history.replaceState(null, "", home);
-  }
-});
-function chooseGistFile(file) {
-  const { parsed, gist } = remote.value;
-  openRemote(file.content, { ...parsed, file: file.name }, gist.owner, { fromList: true });
-}
-/** Back to the gist's file list: Back in history if the file came from it. */
-function allFiles() {
-  if (history.state?.fromList) {
-    history.back();
+
+// Direct links, buttons and browser history all select from the same snapshot.
+// Only explicit navigation adds a history entry.
+function selectGist(name, { push = false, hint = null } = {}) {
+  const { id, files, owner, revision } = gistCache;
+  const file = chooseFile(files, name, hint);
+  if (name && !file) {
+    remote.value = { state: "error", message: `This gist has no file ${name}.` };
+    clearPreview();
     return;
   }
-  history.pushState(null, "", `${home}gist/#${gistCache.id}`);
-  showFileList(gistCache, { kind: "gist", id: gistCache.id, file: null });
+  const source = { kind: "gist", id, file: file?.name ?? null, revision };
+  const address = home + sourcePath(source);
+  if (location.pathname + location.hash !== address) {
+    if (push) history.pushState(null, "", address);
+    else history.replaceState(null, "", address);
+  }
+  if (!file) {
+    remote.value = { state: "choose", gist: gistCache };
+    clearPreview();
+    return;
+  }
+  remote.value = { state: "ready", gist: gistCache, owner };
+  show(scenes.openGist(source, file.content), { fromLink: true });
 }
-// Back, Forward, or an edited address: within this page's gist, from the
-// cache; anything else loads anew.
+function chooseGistFile(name) {
+  selectGist(name, { push: true });
+}
 function onAddressChange() {
   if (!importing) return;
-  if (props.source === "gist" && gistCache) {
+  if (gistCache && location.pathname === home + "gist/") {
     const parsed = parseGistHash(location.hash);
-    if (!parsed.error && parsed.id === gistCache.id) {
-      const file = parsed.file && gistCache.files.find((f) => f.name === parsed.file);
-      if (file) openRemote(file.content, { ...parsed, file: file.name }, gistCache.owner);
-      else showFileList(gistCache, parsed);
-      return;
-    }
+    if (parsed.id === gistCache.id) return selectGist(parsed.file);
   }
   location.reload();
 }
-const HINT_KEY = "manim.playground.gist-file-hint";
-function openSource(source) {
-  if (source.fileHint) sessionStorage.setItem(HINT_KEY, source.fileHint);
-  location.href = home + sourcePath(source);
+
+function resetFile() {
+  editor.replace(scene.value.original);
+  editor.focus();
+}
+const copied = ref(null);
+async function copyOriginal() {
+  const id = scene.value.id;
+  const url = new URL(home + sourcePath(origin.value), location.href).href;
+  try {
+    await navigator.clipboard.writeText(url);
+    copied.value = id;
+    setTimeout(() => { copied.value = null; }, 2000);
+    announcement.value = "Original link copied.";
+  } catch {
+    prompt("Copy the original link (without local edits):", url);
+  }
 }
 
 // -- running ----------------------------------------------------------------------
@@ -328,9 +333,13 @@ async function run({ interactive = false } = {}) {
   const built = await stage.value.run(source, { interactive });
   if (restarting.value) return;
   if (built) {
-    shownSource.value = source;
-    sceneName.value = built;
+    // A successful build without frames must not uncover the old canvas.
+    shownSource.value = playback.value.canSeek || playback.value.live ? source : null;
+    if (playback.value.live) await nextTick(() => canvas.value?.focus({ preventScroll: true }));
     setStatus("ready", playback.value.info, `${built} built.`);
+  } else if (statusState.value === "building") {
+    // The visitor left this scene while Python was busy.
+    setStatus("ready", picking.value ? "Pick a scene" : "Ready · press Run");
   }
 }
 /**
@@ -439,10 +448,7 @@ onMounted(async () => {
   setStatus("ready", remote.value?.state === "choose"
     ? `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · pick a file`
     : `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · press Run`);
-  // On a link's page, what to run is the link's scene (openRemote runs it if
-  // it may), not the scene open before.
-  if (!importing && scene.value?.trusted !== false) run();
-  else if (importing && remote.value?.state === "ready" && scene.value?.trusted !== false) run();
+  if (!remote.value && scene.value?.trusted !== false) run();
 });
 // The code to show doesn't wait for Python.
 if (importing) loadRemote();
@@ -494,7 +500,10 @@ addEventListener("popstate", onAddressChange);
       </div>
     </div>
   </header>
-  <div class="scene-bar">
+  <div v-if="picking" class="scene-bar">
+    <h2 class="scene-name">{{ remote.state === "choose" ? "Choose a scene" : "Open from GitHub" }}</h2>
+  </div>
+  <div v-else class="scene-bar">
     <form v-if="renaming" class="rename" @submit.prevent="finishRename(true)">
       <input ref="nameInput" v-model="nameDraft" maxlength="80" aria-label="Scene name"
              :placeholder="scene?.name" @blur="finishRename(true)"
@@ -521,7 +530,7 @@ addEventListener("popstate", onAddressChange);
       </div>
     </div>
   </div>
-  <main>
+  <main :class="{ picking }">
     <section class="panel code" aria-labelledby="editor-heading">
       <div class="panel-head">
         <div class="panel-label"><h2 id="editor-heading">Code</h2></div>
@@ -546,14 +555,14 @@ addEventListener("popstate", onAddressChange);
           <p><a :href="home">Go to the playground</a></p>
         </template>
         <template v-else-if="remote.state === 'choose'">
-          <h3>Which scene?</h3>
+          <h3>{{ remote.gist.description || "Scenes in this gist" }}</h3>
           <p class="hint">
-            {{ remote.gist.description || "This gist" }} has {{ remote.gist.files.length }} Python files<template
-              v-if="remote.gist.owner"> (by @{{ remote.gist.owner }})</template>.
+            <template v-if="remote.gist.owner">by @{{ remote.gist.owner }} · </template>
+            {{ remote.gist.files.length }} Python files
           </p>
           <ul class="file-list">
             <li v-for="file in remote.gist.files" :key="file.name">
-              <button type="button" @click="chooseGistFile(file)">
+              <button type="button" @click="chooseGistFile(file.name)">
                 <strong>{{ file.name }}</strong>
                 <span class="hint">{{ file.content.split("\n").length }} lines</span>
               </button>
@@ -561,13 +570,14 @@ addEventListener("popstate", onAddressChange);
           </ul>
         </template>
       </div>
-      <div v-if="otherFiles" class="origin-bar">
-        <button type="button" class="link" @click="allFiles">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
-          All files in this gist
+      <CollectionNav v-if="remote?.state === 'ready' && remote.gist?.files.length > 1"
+                     :files="remote.gist.files" :current="origin.file" @select="chooseGistFile" />
+      <div v-if="!picking && modified" class="draft-bar">
+        <strong>{{ scenes.state.saved ? "Modified locally" : "Modified locally · not saved" }}</strong>
+        <button type="button" class="link" title="Restore this file (undoable)" @click="resetFile">Reset</button>
+        <button type="button" class="link" @click="copyOriginal">
+          {{ copied === scene.id ? "Original link copied" : "Copy original link" }}
         </button>
-        <span class="hint">{{ origin.file }} · {{ gistCache.files.findIndex((f) => f.name === origin.file) + 1 }}
-          of {{ gistCache.files.length }}</span>
       </div>
       <div v-if="untrusted" class="trust" role="note">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4m0 3h.01" /></svg>
@@ -582,14 +592,14 @@ addEventListener("popstate", onAddressChange);
         <span class="shortcut"><kbd>{{ runKey }}</kbd> run<span class="dot">·</span><kbd>{{ modKey }}O</kbd> open<span class="dot">·</span><kbd>{{ modKey }}⇧N</kbd> new</span>
       </div>
     </section>
-    <section class="panel scene" aria-labelledby="preview-heading">
+    <section class="panel scene" :class="{ empty: remote && shownSource === null }" aria-labelledby="preview-heading">
       <div class="panel-head">
         <div class="panel-label"><h2 id="preview-heading">Preview</h2></div>
         <div class="head-tools">
           <span v-if="stale" id="stale">Code changed · run to update</span>
           <div class="menu">
             <button id="download" type="button" aria-haspopup="menu" :aria-expanded="openMenu === 'download'"
-                    :disabled="!ready" @click="toggleMenu('download')">
+                    :disabled="picking" @click="toggleMenu('download')">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>
               <span v-if="playback?.exporting">{{ Math.round(exportProgress * 100) }}%</span>
               <span v-else>Download</span>
@@ -609,10 +619,13 @@ addEventListener("popstate", onAddressChange);
       </div>
       <div id="stage">
         <Transition name="fade"><Spinner v-if="spinner" :label="spinner" /></Transition>
-        <div v-if="picking && !spinner" class="stage-empty">
-          <span>{{ remote.state === "choose" ? "Pick a file to see it here" : "Nothing to show" }}</span>
+        <div v-if="shownSource === null && !spinner" class="stage-empty">
+          <span v-if="remote?.state === 'choose'">Pick a scene to see it here</span>
+          <span v-else-if="!picking && ready">Press Run to preview this scene</span>
+          <span v-else-if="!picking && statusState === 'error'">Preview unavailable</span>
         </div>
         <canvas id="canvas" ref="canvas" width="1280" height="720" aria-label="Rendered Manim scene"
+                :style="{ visibility: shownSource === null ? 'hidden' : 'visible' }"
                 :class="{ live: playback?.live }"></canvas>
       </div>
       <div class="bar transport">
@@ -636,7 +649,7 @@ addEventListener("popstate", onAddressChange);
                    @change="playback.loop = $event.target.checked"> Loop
           </label>
           <label class="toggle interactive">
-            <input id="live" type="checkbox" :checked="playback?.live" :disabled="busy"
+            <input id="live" type="checkbox" :checked="playback?.live" :disabled="busy || shownSource === null"
                    @change="toggleLive($event.target.checked)"> Interactive
           </label>
         </div>

@@ -68,6 +68,45 @@ test("scenes from links wait to be trusted", () => {
   assert.deepEqual(useScenes(EXAMPLES).current().origin, { kind: "gist", id: "abc", file: "a.py" });
 });
 
+const first = { kind: "gist", id: "abc", file: "a.py", revision: "v1" };
+
+test("a round trip restores one edited gist draft, including after reload", () => {
+  const scenes = useScenes(EXAMPLES);
+  const a = scenes.openGist(first, "original");
+  scenes.update("my changes");
+  scenes.trust(a.id);
+  const b = scenes.openGist({ ...first, file: "b.py" }, "original");
+  assert.equal(b.trusted, false);
+  const reloaded = useScenes(EXAMPLES);
+  const draft = reloaded.openGist(first, "original");
+  assert.equal(draft.id, a.id);
+  assert.equal(draft.code, "my changes");
+  assert.equal(draft.original, "original");
+  assert.equal(draft.trusted, true);
+  assert.equal(reloaded.store.list.length, 1);
+  reloaded.update(draft.original);
+  assert.equal(draft.trusted, false);
+});
+
+test("an upstream change never replaces or inherits trust from an edited draft", () => {
+  const scenes = useScenes(EXAMPLES);
+  const old = scenes.openGist(first, "original");
+  scenes.update("local");
+  scenes.trust(old.id);
+  for (const [source, code] of [
+    [{ ...first, revision: "v2" }, "original"],
+    [{ ...first, revision: "v3" }, "local"],
+    [{ ...first, id: "def" }, "original"],
+    [first, "different text"],
+  ]) {
+    const next = scenes.openGist(source, code);
+    assert.notEqual(next.id, old.id);
+    assert.equal(next.trusted, false);
+    assert.equal(next.original, code);
+  }
+  assert.equal(scenes.openGist(first, "original").code, "local");
+});
+
 test("a title of the user's own, else the class name", async () => {
   const { displayName } = await import("../src/scenes.js");
   const scenes = useScenes(EXAMPLES);

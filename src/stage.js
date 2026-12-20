@@ -27,6 +27,9 @@ export async function createStage(canvas, python, { onError }) {
     info: "",
   });
 
+  // clear() switches documents without restarting Python. A pending build or
+  // interactive session still belongs to the document that requested it.
+  let generation = 0;
   let packets = [], spans = [], checkpointEvery = 60;
   let shown = -1, startedAt = 0, wanted = null, consumedPacket = false;
   let scene = "", summary = "";
@@ -143,6 +146,7 @@ export async function createStage(canvas, python, { onError }) {
 
   async function startLive() {
     if (live || liveStarting || state.building) return;
+    const current = generation;
     liveStarting = true;
     wanted = null;
     setPlaying(false);
@@ -150,12 +154,13 @@ export async function createStage(canvas, python, { onError }) {
     try {
       await python.startLive();
       await exclusive(resetPlayer);
+      if (current !== generation) return;
       live = true;
       state.live = true;
       liveEvents = []; liveLast = performance.now(); liveTimes = [];
       canvas.focus({ preventScroll: true });
     } catch (error) {
-      fail(error);
+      if (current === generation) fail(error);
       state.live = false;
     } finally {
       liveStarting = false;
@@ -178,6 +183,7 @@ export async function createStage(canvas, python, { onError }) {
   const STALLED_MS = 1500;
 
   async function liveStep(now) {
+    const current = generation;
     stepping = true;
     const stall = setTimeout(() => { if (live) state.stalled = true; }, STALLED_MS);
     const dt = Math.min((now - liveLast) / 1000, 0.1);
@@ -186,7 +192,7 @@ export async function createStage(canvas, python, { onError }) {
     liveEvents = [];
     try {
       const step = await python.step(dt, events);
-      if (!live) return;
+      if (!live || current !== generation) return;
       if (step.error) {
         fail(step.error);
         stopLive();
@@ -199,7 +205,7 @@ export async function createStage(canvas, python, { onError }) {
           `${step.frame.length.toLocaleString()} B/frame`;
       }
     } catch (error) {
-      if (live) { fail(error); stopLive(); }
+      if (live && current === generation) { fail(error); stopLive(); }
     } finally {
       clearTimeout(stall);
       state.stalled = false;
@@ -214,6 +220,7 @@ export async function createStage(canvas, python, { onError }) {
     if (live) {
       if (!stepping) liveStep(now);
     } else if (!state.building && !liveStarting && spans.length && (state.playing || wanted !== null)) {
+      const current = generation;
       let time = wanted;
       wanted = null;
       if (time === null) {
@@ -232,11 +239,11 @@ export async function createStage(canvas, python, { onError }) {
       const index = packetAt(spans, Math.floor(time * state.timeline.frame_rate + 1e-8));
       try {
         await exclusive(() => showFrame(index));
-        if (wanted === null && !state.building && !live) {
+        if (current === generation && wanted === null && !state.building && !live) {
           setPosition(time);
           state.info = `${scene} · packet ${shown + 1}/${packets.length}${summary}`;
         }
-      } catch (error) { fail(error); }
+      } catch (error) { if (current === generation) fail(error); }
     }
     requestAnimationFrame(tick);
   }
@@ -245,6 +252,7 @@ export async function createStage(canvas, python, { onError }) {
   /** Runs `code`, then plays it (or starts interactive mode). Returns the scene name, or null. */
   async function run(code, { interactive = false } = {}) {
     if (state.building || liveStarting) return null;
+    const current = generation;
     state.building = true;
     if (live) stopLive();
     wanted = null;
@@ -256,6 +264,7 @@ export async function createStage(canvas, python, { onError }) {
       const checkpoint = typeof player.reset_stream === "function" ? 60 : 0;
       const result = await python.run(code, { ...SIZE, checkpointEvery: checkpoint },
                                       (bytes) => { if (bytes) collected.push(bytes); else collected.length = 0; });
+      if (current !== generation) return null;
       if (result.error) {
         fail(result.error);
         return null;
@@ -269,6 +278,7 @@ export async function createStage(canvas, python, { onError }) {
         checkpointEvery = result.checkpoint_every;
         shown = -1;
       });
+      if (current !== generation) return null;
       state.timeline = result.timeline;
       setPosition(0);
       if (!spans.length) {
@@ -276,12 +286,13 @@ export async function createStage(canvas, python, { onError }) {
         return scene;
       }
       await exclusive(() => showFrame(packetAt(spans, 0)));
+      if (current !== generation) return null;
       state.building = false;
       if (interactive) await startLive();
       else setPlaying(true);
-      return scene;
+      return current === generation ? scene : null;
     } catch (error) {
-      fail(error);
+      if (current === generation) fail(error);
       return null;
     } finally {
       state.building = false;
@@ -327,6 +338,8 @@ export async function createStage(canvas, python, { onError }) {
 
   /** Forgets the last run: no frames, no timeline (the page shows something else). */
   async function clear() {
+    generation++;
+    if (liveStarting) python.stopLive().catch(() => {});
     if (live) stopLive();
     setPlaying(false);
     wanted = null;
