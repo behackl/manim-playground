@@ -18,6 +18,7 @@ function mathjaxBundle() {
         build: {
           outDir,
           emptyOutDir: false,
+          copyPublicDir: false, // public/ is the site's, copied once by the outer build
           lib: { entry: resolve(import.meta.dirname, "src/mathjax.js"), formats: ["es"], fileName: () => "mathjax.js" },
           rollupOptions: { output: { inlineDynamicImports: true } },
         },
