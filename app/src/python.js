@@ -87,6 +87,7 @@ export function startPython(status, progress = () => {}) {
   /** For good: the page goes away, or startup failed and only the editor remains. */
   python.close = () => {
     completion.jedi = null;
+    completion.help = null;
     completion.warmUp = () => {};
     end();
   };
@@ -94,6 +95,7 @@ export function startPython(status, progress = () => {}) {
   // Jedi in the worker; while a scene runs, the editor completes from manim's names.
   completion.jedi = async (code, line, column) =>
     running > 0 ? null : call("complete", { code, line, column });
+  completion.help = (args) => running > 0 ? null : call("help", args);
   // The editor was used: completion loads in the background (once per worker).
   let warmed = false;
   completion.warmUp = () => {

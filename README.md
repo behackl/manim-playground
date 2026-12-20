@@ -87,6 +87,11 @@ playground can reach the page (`import js`). Gists come from GitHub's API,
 which allows 60 requests an hour per IP without a token; repository files come
 from `raw.githubusercontent.com`, which has no such limit.
 
+Hover over a Python name for documentation, or place the cursor on it and
+press **F1** or the book button beside **Code**. While editing a call, the
+current parameter is highlighted. **Escape** dismisses the hint. These lookups
+use Jedi in the Python worker and may be unavailable while a scene renders.
+
 Rerunning a scene keeps the current time and whether it was playing or paused.
 After the first render, enable **Run on change** to rerender after a pause in
 typing. This is off by default and switches off when you leave the scene,

@@ -6,6 +6,7 @@
 // (manim's names, for completion before Jedi), and { type: "packet", id, bytes }
 // for every frame of a run.
 import { loadPyodide, version } from "pyodide";
+import helpSource from "./help.py?raw";
 
 const PYODIDE_CDN = `https://cdn.jsdelivr.net/pyodide/v${version}/full/`;
 const base = new URL(import.meta.env.BASE_URL, self.location.origin);
@@ -132,11 +133,13 @@ sorted(
 // used (warmUp), not at startup: jedi and parso are 1.7 MB, and many visitors
 // only watch. Until then the editor completes from manim's names.
 let completionLoading = null;
+let latestHelp = 0;
 function loadCompletion() {
   completionLoading ??= (async () => {
     await ready;
     await pyodide.loadPackage(["jedi"]);
     pyodide.runPython("import completion\ncompletion.warm_up()");
+    pyodide.runPython(helpSource);
     mark("completion ready");
   })();
   return completionLoading;
@@ -190,6 +193,19 @@ const handlers = {
       return toJs(module.complete(code, line, column));
     } finally {
       module.destroy();
+    }
+  },
+
+  async help({ code, line, column, kind }, id) {
+    latestHelp = id;
+    await loadCompletion();
+    if (id !== latestHelp || live) return null;
+    const lookup = pyodide.globals.get("editor_help");
+    try {
+      const result = lookup(code, line, column, kind);
+      return result ? toJs(result) : null;
+    } finally {
+      lookup.destroy();
     }
   },
 

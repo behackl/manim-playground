@@ -62,6 +62,43 @@ class Last(Scene):
   await page.goto(`${base}gist/#abcde/one.py`);
   await idle();
   assert.ok(await auto.isHidden());
+
+  // Help uses the real Jedi package and the exact Manim sources in the worker.
+  const tip = page.locator(".python-help");
+  const lookup = (text) => replace(`from manim import *\n${text}`);
+  await lookup("LinearGradient([RED, BLUE], ");
+  await tip.waitFor();
+  assert.match(await tip.locator("strong").textContent(), /^opacities/);
+  assert.match(await tip.textContent(), /direction/);
+  await page.screenshot({ path: "test-results/collections/signature.png" });
+  await page.keyboard.press("Escape");
+  await tip.waitFor({ state: "hidden" });
+  await page.keyboard.insertText("direction=RIGHT");
+  assert.match(await tip.locator("strong").textContent(), /^direction/);
+  await lookup("LinearGradient([RED, BLUE], opacities=[1, 0.5");
+  assert.match(await tip.locator("strong").textContent(), /^opacities/);
+  await lookup("Create(Circle(radius=");
+  assert.match(await tip.locator("strong").textContent(), /^radius/);
+  await replace(source.slice(0, source.indexOf("Create(")));
+  assert.match(await tip.locator("strong").textContent(), /^\*args/);
+  await lookup("LinearGradient");
+  await page.keyboard.press("F1");
+  assert.match(await tip.textContent(), /Evenly spaced color stops/);
+  await page.keyboard.press("Escape");
+  await tip.waitFor({ state: "hidden" });
+  await editor.getByText("LinearGradient", { exact: true }).hover({ position: { x: 30, y: 10 } });
+  assert.match(await tip.textContent(), /Evenly spaced color stops/);
+  await page.mouse.move(0, 0);
+  await tip.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Show documentation" }).click();
+  assert.match(await tip.textContent(), /Evenly spaced color stops/);
+  await page.screenshot({ path: "test-results/collections/docs.png" });
+  await lookup("unknown_symbol");
+  await page.keyboard.press("F1");
+  assert.match(await tip.textContent(), /No documentation/);
+  await page.keyboard.press("Escape");
+  await page.getByText("Reset", { exact: true }).click();
+  assert.equal((await runs()).length, 0);
   await run();
   assert.ok(!(await auto.isChecked()));
   await page.locator("#scrub").evaluate((el) => {
@@ -87,6 +124,9 @@ class Last(Scene):
   await page.evaluate(() => { window.hold = true; });
   await replace(source.replace("RED", "GREEN"));
   await waitRuns(4);
+  await lookup("LinearGradient");
+  await page.keyboard.press("F1");
+  assert.match(await tip.textContent({ timeout: 2000 }), /No documentation/);
   await replace("raise Exception('obsolete')");
   const short = source.replace("run_time=2", "run_time=1");
   await replace(short);
@@ -141,7 +181,7 @@ class Last(Scene):
   await page.locator(".status-line[data-state=error]").waitFor();
   assert.match(await page.locator("#log").textContent(), /No Scene subclass/);
   assert.deepEqual(errors, []);
-  console.log("Playhead, Run on change, inline diff and class selection passed.");
+  console.log("Editor help, playhead, Run on change, inline diff and class selection passed.");
 } finally {
   await browser.close();
 }

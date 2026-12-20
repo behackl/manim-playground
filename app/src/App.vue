@@ -606,7 +606,16 @@ addEventListener("popstate", onAddressChange);
   <main :class="{ picking }">
     <section class="panel code" aria-labelledby="editor-heading">
       <div class="panel-head">
-        <div class="panel-label"><h2 id="editor-heading">Code</h2></div>
+        <div class="panel-label">
+          <h2 id="editor-heading">Code</h2>
+          <button v-if="!picking" type="button" class="icon docs" aria-label="Show documentation"
+                  title="Documentation at the cursor (F1)" aria-keyshortcuts="F1"
+                  @mousedown.prevent @click="editor.docs()">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14" />
+            </svg>
+          </button>
+        </div>
         <label v-if="shownSource !== null && !playback?.live && !review" class="toggle auto-run">
           <input type="checkbox" v-model="autoRun" @change="cancelRun">
           Run on change

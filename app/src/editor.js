@@ -6,11 +6,12 @@ import { foldable, foldEffect, indentUnit, syntaxHighlighting } from "@codemirro
 import { python, pythonLanguage } from "@codemirror/lang-python";
 import { HighlightStyle } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
+import { editorHelp } from "./help.js";
 
 // Completion: Jedi (web/py/completion.py, in the Python worker); manim's names
 // as a word list while the worker is busy; until Pyodide has loaded manim,
 // only Python's own. python.js fills these in.
-export const completion = { fromNames: () => null, jedi: null, warmUp: () => {} };
+export const completion = { fromNames: () => null, jedi: null, help: null, warmUp: () => {} };
 
 const KINDS = { function: "function", class: "class", module: "namespace",
                 instance: "variable", statement: "variable", param: "variable",
@@ -123,8 +124,9 @@ const theme = [
 
 export function createEditor(parent, { doc, onChange, onRun }) {
   const diff = new Compartment();
+  const help = editorHelp(completion);
   const extensions = [
-    basicSetup, python(), diff.of([]),
+    help.extension, basicSetup, python(), diff.of([]),
     EditorView.contentAttributes.of({ "aria-label": "Scene Python source" }),
     // Completion loads on first use of the editor (python.worker.js).
     EditorView.domEventHandlers({ focus: () => completion.warmUp(), keydown: () => completion.warmUp() }),
@@ -174,6 +176,7 @@ export function createEditor(parent, { doc, onChange, onRun }) {
       }
       view.dispatch({ effects });
     },
+    docs: () => help.showDocs(view),
     focus: () => view.focus(),
     destroy: () => view.destroy(),
   };

@@ -73,6 +73,11 @@ dialog.gallery::backdrop { background: var(--backdrop); backdrop-filter: blur(2p
 }
 
 .auto-run { margin-left: auto; }
+.panel-label .docs { color: var(--dim); background: transparent; border-color: transparent; }
+.python-help { max-width: min(440px, 85vw); max-height: 28dvh; overflow: auto; overflow-wrap: anywhere;
+  white-space: normal; font: 13px/1.5 system-ui, sans-serif; padding: 8px 11px; }
+.python-help code { display: block; font: 12px/1.65 ui-monospace, monospace; }
+.python-help strong { background: var(--selection); color: var(--text); border-radius: 3px; }
 .scene-picker { padding: 6px 13px; font-size: 12px; border-bottom: 1px solid var(--line); }
 .scene-picker label { display: flex; align-items: center; gap: 8px; }
 .scene-picker select { min-width: 0; flex: 1; }
