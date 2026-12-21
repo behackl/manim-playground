@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "build:artifacts": "sh scripts/build-artifacts.sh",
     "test": "node --test tests/*.test.js",
+    "test:python": "PYTHONPATH=app/py uv run --project \"${MANIM_DIR:-vendor/manim}\" --frozen --isolated --python 3.13 python -m pytest -q tests/",
     "test:examples": "node tests/examples.js",
     "test:collections": "node tests/collections.js",
     "test:editor": "node tests/editor.js",

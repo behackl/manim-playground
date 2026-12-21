@@ -1,6 +1,8 @@
 node_modules/
 dist/
-# Built by scripts/build-artifacts.sh from the submodules.
+__pycache__/
+.pytest_cache/
+# Built by scripts/build-artifacts.sh from the submodules and app/py/.
 app/public/manim-src.zip
 app/src/player/
 app/public/artifacts.json

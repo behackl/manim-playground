@@ -2,7 +2,7 @@
 # Builds manim's artifacts for the playground:
 #   app/src/player/     the WASM player (manim's native crate, feature "web"),
 #                   bundled by Vite
-#   app/public/manim-src.zip   manim's Python source and the browser helpers (web/py/)
+#   app/public/manim-src.zip   manim's Python source and browser helpers (app/py/)
 #   app/public/manim_text-*.whl, app/public/fonts/   the manim-text wheel and Inter
 #   app/public/wheels/  manim's pure-Python dependencies that Pyodide doesn't ship
 #                   (pinned in scripts/wheels.txt), so the page needn't ask PyPI
@@ -39,7 +39,8 @@ wasm-bindgen --target web --out-dir "$root/app/src/player" --out-name manim \
 echo "python: $manim"
 rm -f "$out/manim-src.zip"
 (cd "$manim" && git ls-files manim | grep -v '\.so$' | zip -q "$out/manim-src.zip" -@)
-(cd "$manim/web/py" && zip -q "$out/manim-src.zip" \
+# The worker imports these as top-level modules alongside the manim package.
+(cd "$root/app/py" && zip -q "$out/manim-src.zip" \
     browser_shims.py completion.py manim_web.py physics.py quaternion.py)
 
 echo "text: $wheel"

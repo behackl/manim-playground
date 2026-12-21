@@ -22,7 +22,7 @@ async function fetchBytes(path) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-// MathJax typesets MathTex/Tex (manim_web's install_math), here without a DOM:
+// MathJax typesets MathTex/Tex (browser_shims.install_math), here without a DOM:
 // SVG output with the glyphs as paths (no font cache), \cssId for MathTex's
 // parts, textmacros for $...$ inside Tex.
 //
@@ -129,7 +129,7 @@ sorted(
   mark("manim imported");
 }
 
-// Completion (web/py/completion.py, Jedi): loaded when the editor is first
+// Completion (app/py/completion.py, Jedi): loaded when the editor is first
 // used (warmUp), not at startup: jedi and parso are 1.7 MB, and many visitors
 // only watch. Until then the editor completes from manim's names.
 let completionLoading = null;

@@ -10,7 +10,7 @@ import { HighlightStyle } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import { editorHelp } from "./help.js";
 
-// Completion: Jedi (web/py/completion.py, in the Python worker); manim's names
+// Completion: Jedi (app/py/completion.py, in the Python worker); manim's names
 // as a word list while the worker is busy; until Pyodide has loaded manim,
 // only Python's own. python.js fills these in.
 export const completion = { fromNames: () => null, jedi: null, help: null, warmUp: () => {} };

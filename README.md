@@ -11,19 +11,22 @@ pnpm install
 ```
 
 `vendor/manim` (branch `spike/wire-format`) and `vendor/manim-text` are
-submodules; the app's build artifacts come from them.
+submodules. Manim provides the Python library and WebAssembly player. The
+playground supplies the Pyodide shims, packet and input adapter, Jedi
+completion and example physics engine in `app/py/`.
 
 ## Build the artifacts
 
 1. Build the manim-text Pyodide wheel in the manim-text checkout (see its
    README, "Building"); it lands in `dist-pyodide/`.
 2. `pnpm build:artifacts` builds the WASM player into `app/src/player/` and
-   manim's Python source into `app/public/`, copies the wheel and the Inter fonts
-   to `app/public/`, and downloads manim's pure-Python dependencies that Pyodide
-   doesn't ship (pinned in `scripts/wheels.txt`) into `app/public/wheels/`.
+   bundles Manim and the modules in `app/py/` into `app/public/manim-src.zip`.
+   It copies the wheel and the Inter fonts to `app/public/`, and downloads the
+   dependencies Pyodide doesn't ship (pinned in `scripts/wheels.txt`) into
+   `app/public/wheels/`. Rebuild the artifacts after editing `app/py/`.
 
 Needs cargo with the `wasm32-unknown-unknown` target, the `wasm-bindgen` CLI
-at the version in manim's `native/Cargo.lock`, `zip`, and `curl`.
+at the version in manim's `native/Cargo.lock`, `zip`, `curl` and Python 3 with pip.
 
 To use other checkouts than the submodules (e.g. to work on manim and the
 playground at once):
@@ -49,11 +52,16 @@ pnpm build    # dist/, for /manim/web/
 
 ```sh
 pnpm test              # unit tests (timeline, scenes, GitHub links)
+pnpm test:python       # packet timing and checkpoints with desktop Manim
 pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm dev
 pnpm test:collections  # Chrome with WebGPU and a mock gist; needs pnpm dev
 pnpm test:editor       # rerenders and editing in Chrome; needs pnpm dev
 pnpm test:parameters   # parameter controls in Chrome; needs pnpm dev
 ```
+
+`test:python` uses `uv` to build an isolated Python 3.13 environment from
+Manim's lockfile. It needs Manim's desktop build dependencies, but no
+browser artifacts or running server. It also honors `MANIM_DIR`.
 
 `test:examples` takes `--url` (default the dev server), `--out` (default
 `test-results/examples`) and parts of example ids to run only those:
