@@ -11,6 +11,26 @@ button svg { display: inline-block; }
 .brand h1, .panel-head h2 { font-weight: 700; }
 button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 
+/* -- selects: our chevron, and where browsers allow it (Chrome, Edge) our list.
+   Touch screens keep the system's picker. ------------------------------------------- */
+select { appearance: none; padding-right: 30px; text-overflow: ellipsis;
+  background-image: var(--chevron); background-repeat: no-repeat; background-position: right 8px center; background-size: 16px; }
+@supports (appearance: base-select) {
+  @media (pointer: fine) {
+    select, ::picker(select) { appearance: base-select; }
+    select { position: relative; display: inline-flex; align-items: center; overflow: hidden; white-space: nowrap; }
+    /* Over the end of a long text, which can't have an ellipsis here. */
+    select::picker-icon { content: ""; position: absolute; inset: 0 0 0 auto; width: 30px; background: inherit; }
+    ::picker(select) { margin-top: 4px; padding: 4px; max-height: min(60dvh, 420px); border: 1px solid var(--line);
+      border-radius: 9px; background: var(--surface); color: var(--text); box-shadow: 0 10px 30px var(--shadow); }
+    option { min-height: 32px; padding: 5px 10px; border-radius: 6px; font-size: 12.5px; }
+    option:is(:hover, :focus-visible) { background: var(--raised-hover); outline: none; }
+    option:checked { color: var(--accent); font-weight: 650; }
+    option::checkmark { color: var(--accent); }
+    option:disabled { color: var(--faint); }
+  }
+}
+
 /* -- navbar: brand, the scene's tools, theme ------------------------------------ */
 .top-inner { justify-content: flex-start; }
 .brand { flex: none; }

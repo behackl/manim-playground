@@ -635,7 +635,7 @@ addEventListener("popstate", onAddressChange);
     </div>
   </header>
   <CollectionNav v-if="remote?.state === 'ready' && remote.gist?.files.length > 1"
-                 :files="remote.gist.files" :current="origin.file" @select="chooseGistFile" />
+                 :files="remote.gist.files.map((f) => ({ name: f.name, label: f.doc?.title }))" :current="origin.file" @select="chooseGistFile" />
   <CollectionNav v-else-if="collection && !overview" :current="scene.id"
                  :files="collectionScenes.map((s) => ({ name: s.id, label: displayName(s) }))" @select="openMember" />
   <div v-if="overview" class="scene-bar">

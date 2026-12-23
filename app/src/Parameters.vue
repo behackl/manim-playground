@@ -83,7 +83,8 @@ span { overflow-wrap: anywhere; }
 button.jump { justify-content: flex-start; text-align: left; min-height: 28px; gap: 5px; }
 .jump svg { flex: none; width: 13px; height: 13px; color: var(--dim); }
 select, input[type=number] { grid-column: 2 / -1; width: 100%; min-width: 0; min-height: 28px;
-  padding: 3px 7px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
+  padding: 3px 7px; color: var(--text); background-color: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
+select { padding-right: 28px; } /* the chevron */
 input[type=number] { cursor: text; font-variant-numeric: tabular-nums; }
 input.readout { grid-column: 3; text-align: right; padding-inline: 5px; }
 input[type=number]:invalid { border-color: var(--error); }

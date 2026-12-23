@@ -70,6 +70,7 @@
   --shadow: #3434341f;
   --backdrop: #2a24214d;
   --on-canvas: #e9e4dc;    /* text over the canvas (spinner) */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23655f60' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E"); /* --dim, for selects */
 
   /* Python in the editor, from the logo's colours. */
   --code-keyword: #6b3d8f;
@@ -119,6 +120,7 @@
   --canvas-frame: #79665c;
   --shadow: #00000055;
   --backdrop: #0000008a;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c7b8ad' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
 
   --code-keyword: #d7a6f0;
   --code-name: #8fc6e6;
