@@ -47,26 +47,64 @@ export function parseSubmission(text) {
   const isName = (name) => typeof name === "string" && name.length <= 120
     && (name === "README.md" || /^[\p{L}\p{N}_][\p{L}\p{N}_ .-]*\.py$/u.test(name));
   if (typeof ref !== "string" || !/^[\w-]{16,64}$/.test(ref)) throw bad("reference");
-  if (typeof title !== "string" || !title.trim() || title.length > 200 || /\p{Cc}/u.test(title)) throw bad("title");
   if (gist !== null && (typeof gist !== "string" || !/^[0-9a-f]{5,64}$/.test(gist))) throw bad("gist");
   if (!Array.isArray(files) || !files.length || files.length > MAX_FILES) throw bad("number of files");
+  const isLine = (text) => typeof text === "string" && text.trim() && text.length <= 200 && !/\p{Cc}/u.test(text) && text.isWellFormed();
   for (const file of files) {
     if (!isName(file?.name)) throw bad("file name");
+    if (file.title !== undefined && !isLine(file.title)) throw bad(`title of ${file.name}`);
+    if (file.scene !== undefined && !(isLine(file.scene) && /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u.test(file.scene))) {
+      throw bad(`scene of ${file.name}`);
+    }
     // GitHub refuses blank files.
     if (typeof file.content !== "string" || !file.content.trim()) throw bad(`${file.name} is empty`);
   }
+  if (!isLine(title)) throw bad("title");
   const names = files.map((file) => file.name);
   if (new Set(names).size !== names.length) throw bad("two files with one name");
   if (!names.some((name) => name.endsWith(".py"))) throw bad("no scenes");
   if (!Array.isArray(previous) || previous.length > MAX_FILES || !previous.every(isName)) throw bad("previous files");
-  return { ref, title: title.trim(), gist, previous, files: files.map(({ name, content }) => ({ name, content })) };
+  return { ref, title: title.trim(), gist, previous, files: files.map(({ name, content, title, scene }) => ({ name, content, title, scene })) };
 }
 
-/** The gist's body for GitHub's API. An update deletes files only the last version had. */
-export function gistBody({ title, gist, previous, files }) {
+const SETTINGS = "pyproject.toml";
+const BLOCK_START = "# Written by Manim Playground. Publishing again replaces these lines.";
+const BLOCK_END = "# End of the lines written by Manim Playground.";
+
+/**
+ * pyproject.toml with the scenes' titles and chosen classes. The author may
+ * have written the rest of the file: only touch the block between the markers.
+ */
+export function withScenes(text, files) {
+  const from = text.indexOf(BLOCK_START);
+  const to = text.indexOf(BLOCK_END, from);
+  const rest = from >= 0 && to >= 0 ? text.slice(0, from).trimEnd() + "\n" + text.slice(to + BLOCK_END.length).trimStart() : text;
+  const lines = files.filter(({ title, scene }) => title || scene).map(({ name, title, scene }) => {
+    // JSON's strings are TOML's too, without control characters (parseSubmission).
+    const values = Object.entries({ title, scene }).filter(([, value]) => value).map(([key, value]) => `${key} = ${JSON.stringify(value)}`);
+    return `${JSON.stringify(name)} = { ${values.join(", ")} }`;
+  });
+  // A second table of the same name would make the whole file invalid.
+  if (!lines.length || /^\s*(?:\[\s*tool\s*\.\s*"?manim-playground"?\s*\.\s*scenes\b|scenes\s*[.=])/m.test(rest)) return rest.trim() && rest;
+  return [...rest.trim() ? [rest.trimEnd(), ""] : [], BLOCK_START, "[tool.manim-playground.scenes]", ...lines, BLOCK_END, ""].join("\n");
+}
+
+/**
+ * The gist's body for GitHub's API. An update (`current`: the gist's files now)
+ * deletes only files the last version from here had.
+ */
+export function gistBody({ title, gist, previous, files }, current = {}) {
   const entries = Object.fromEntries(files.map(({ name, content }) => [name, { content }]));
+  const settings = current[SETTINGS];
+  if (!settings?.truncated) {
+    const before = settings?.content ?? "";
+    const after = withScenes(before, files);
+    if (after) entries[SETTINGS] = { content: after };
+    else if (settings) entries[SETTINGS] = null;
+  }
   if (!gist) return { description: title, public: false, files: entries };
-  for (const name of previous) entries[name] ??= null;
+  // GitHub refuses to delete a file the author already deleted there.
+  for (const name of previous) if (name in current) entries[name] ??= null;
   return { description: title, files: entries };
 }
 
@@ -172,7 +210,7 @@ export function createPublisher({
     send(response, 200, `${gist ? "Update" : "Publish"} “${title}”?`, `
       <p>${count}, ${gist ? `replacing the last version in <a href="${escape(gistUrl)}/${gist}">your gist</a>`
         : "as a new gist in your GitHub account"}:</p>
-      <ul>${files.map(({ name }) => `<li>${escape(name)}</li>`).join("")}</ul>
+      <ul>${files.map(({ name, title }) => `<li>${title ? `${escape(title)} <span class="dim">${escape(name)}</span>` : escape(name)}</li>`).join("")}</ul>
       <p class="dim">${gist ? "Everyone with the link will see the new version. GitHub keeps the old ones in the gist’s history."
         : "It is unlisted, but anyone with the link can read it. You can delete it on GitHub at any time."}</p>
       <form method="post"><button>Continue with GitHub</button></form>
@@ -224,16 +262,16 @@ export function createPublisher({
     if (!token) throw new Problem(`GitHub could not sign you in. ${again}`, 502);
     const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
     try {
-      if (submission.gist && submission.previous.length) {
-        // GitHub refuses to delete a file the author already deleted there.
-        const current = await github(`${githubApi}/gists/${submission.gist}`, { headers }, again);
-        const { files = {} } = current.ok ? await current.json() : {};
-        submission.previous = submission.previous.filter((name) => name in files);
+      let current;
+      if (submission.gist) {
+        const found = await github(`${githubApi}/gists/${submission.gist}`, { headers }, again);
+        if (found.ok) current = (await found.json()).files;
+        else if (found.status !== 404) throw new Problem(`GitHub could not show the gist (HTTP ${found.status}). ${again}`, 502);
       }
       const saved = await github(`${githubApi}/gists${submission.gist ? `/${submission.gist}` : ""}`, {
         method: submission.gist ? "PATCH" : "POST",
         headers,
-        body: JSON.stringify(gistBody(submission)),
+        body: JSON.stringify(gistBody(submission, current)),
       }, "The gist may not have been saved: check your gists on GitHub before trying again.");
       if (submission.gist && saved.status === 404) {
         throw new Problem("This gist was deleted, or belongs to another GitHub account. To make a new one, choose "

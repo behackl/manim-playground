@@ -249,6 +249,18 @@ A shebang, comments and blank lines can precede the docstring. Use ordinary
 quotes and actual line breaks, not escape sequences. Files without a supported
 docstring are listed by filename.
 
+Titles can also be in the gist's `pyproject.toml`, where they win over docstrings.
+`scene` names the class to show from a file with several:
+
+```toml
+[tool.manim-playground.scenes]
+"1_circles.py" = { title = "Which circle will be filled?", scene = "TwoCircles" }
+```
+
+Publishing from the playground writes these entries for scenes you renamed or
+picked a class in. It only replaces its own marked lines in that file, and leaves
+a `scenes` table you wrote yourself alone.
+
 Instructions and descriptions are Markdown with LaTeX formulas in `$…$` and
 `$$…$$`, rendered by MathJax. Start a docstring with `r"""` if it has backslashes.
 HTML is shown as text, and images as links, so opening a collection contacts no

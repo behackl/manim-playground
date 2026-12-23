@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { createMockGithub } from "../publish/mock-github.js";
-import { createPublisher, gistBody, parseSubmission } from "../publish/server.js";
+import { fetchGist } from "../app/src/remote.js";
+import { createPublisher, gistBody, parseSubmission, withScenes } from "../publish/server.js";
 
 const PLAYGROUND = "https://play.example/manim/web/";
 const REF = "r".repeat(20);
@@ -28,7 +29,9 @@ before(async () => {
   await new Promise((resolve) => publisher.server.listen(port, "127.0.0.1", resolve));
   console.error = (...args) => logged.push(args.join(" "));
 });
-after(() => {
+after(async () => {
+  // The service revokes the last token after it has answered.
+  for (let i = 0; i < 100 && github.state.tokens.size; i++) await new Promise((resolve) => setTimeout(resolve, 10));
   console.error = consoleError;
   github.server.close();
   publisher.server.close();
@@ -166,7 +169,9 @@ test("submissions are checked", async () => {
   for (const changes of [
     { version: 2 }, { ref: "short" }, { ref: `${REF}&x` }, { title: " " }, { title: "a\nb" }, { gist: "../user" }, { files: [] },
     file("../a.py"), file("a.txt"), file(".py"), file("a.py", " \n"), file("a.py", 1),
-    { files: [file("a.py").files[0], file("a.py").files[0]] }, { previous: ["pyproject.toml"] }, { files: Array(101).fill({}) },
+    { files: [file("a.py").files[0], file("a.py").files[0]] }, { previous: ["pyproject.toml"] }, { files: Array(102).fill({}) },
+    { files: [{ name: "a.py", content: "x", title: "a\nb" }] }, { files: [{ name: "a.py", content: "x", scene: "A; B" }] },
+    { files: [{ name: "README.md", content: "x" }] },
   ]) assert.throws(() => parseSubmission(JSON.stringify(submission(changes))), /unexpected/, JSON.stringify(changes));
   await problem(await submit(null, { raw: "{" }), 400, /unexpected/);
   await problem(await submit(submission(file("a.py", "x".repeat(600_000)))), 413, /too large/);
@@ -180,7 +185,58 @@ test("a network can't submit without end", async () => {
 
 test("the gist's body", () => {
   const parsed = parseSubmission(JSON.stringify(submission({ gist: "abcde", previous: ["old.py", "1_first.py"] })));
-  assert.deepEqual(gistBody(parsed).files["old.py"], null);
+  const current = { "old.py": {}, "1_first.py": {} };
+  assert.deepEqual(gistBody(parsed, current).files["old.py"], null);
+  assert.equal("old.py" in gistBody(parsed).files, false); // already gone there
+  assert.equal("pyproject.toml" in gistBody(parsed, current).files, false);
   assert.deepEqual(gistBody(parsed).files["1_first.py"], { content: "a = 1" });
   assert.equal("public" in gistBody(parsed), false);
+});
+
+/** What the playground reads from a gist with this pyproject.toml. */
+const read = (toml, names = ["1_a.py"]) => fetchGist("abcde", async () => Response.json({ files: Object.fromEntries(
+  [["pyproject.toml", toml], ...names.map((name) => [name, "x"])].map(([filename, content]) => [filename, { filename, content }])) }));
+
+test("titles and chosen classes come back as they were, whatever is in them", async () => {
+  const titles = ['Say "hi" \\ to $\\frac{1}{2}$', "'''", "# = [x]", "Übung 😀 ]", "x\u2028y"];
+  const files = titles.map((title, i) => ({ name: `${i + 1}_ü .py`, title, scene: i % 2 ? "Größe" : undefined }));
+  const { files: found } = await read(withScenes("", files), files.map((file) => file.name));
+  assert.deepEqual(found.map((file) => file.title), titles.map((title) => title.replace("\u2028", " ")));
+  assert.deepEqual(found.map((file) => file.scene), ["", "Größe", "", "Größe", ""]);
+});
+
+test("the author's own pyproject.toml stays as it is around our lines", async () => {
+  const own = '# mine\n[tool.manim-playground]\nfeedback-url = "https://example.org/x" # keep\n';
+  const first = withScenes(own, [{ name: "1_a.py", title: "One" }]);
+  assert.ok(first.startsWith(own));
+  const edited = `${first}\n[tool.other]\nx = 1\n`;
+  const second = withScenes(edited, [{ name: "1_a.py", title: "Two" }]);
+  const gist = await read(second);
+  assert.equal(gist.files[0].title, "Two");
+  assert.equal(gist.feedback.href, "https://example.org/x");
+  assert.doesNotMatch(second, /One/);
+  assert.match(second, /# mine[^]*# keep[^]*\[tool\.other\]\nx = 1/);
+  assert.equal(withScenes(second, [{ name: "1_a.py", title: "Two" }]), second);
+  assert.equal(withScenes(first, [{ name: "1_a.py" }]).trim(), own.trim());
+  assert.equal(withScenes(withScenes("", [{ name: "1_a.py", title: "One" }]), []), "");
+  // Titles written by hand win: a second table would break the file.
+  const byHand = '[tool.manim-playground.scenes]\n"1_a.py" = { title = "Mine" }\n';
+  assert.equal(withScenes(byHand, [{ name: "1_a.py", title: "One" }]), byHand);
+});
+
+test("bad settings are ignored, not fatal", async () => {
+  for (const toml of ["[", "tool = 1", "[tool.manim-playground]\nscenes = 3", '[tool.manim-playground.scenes]\n"1_a.py" = "x"',
+    '[tool.manim-playground.scenes]\n"1_a.py" = { title = 3, scene = "a b" }']) {
+    const { files: [file] } = await read(toml);
+    assert.deepEqual([file.title, file.scene], ["", ""], toml);
+  }
+});
+
+test("publishing sends titles; an update drops them again without touching the rest", async () => {
+  const titled = submission({ files: [{ name: "1_a.py", content: "x", title: "My title" }] });
+  const id = result(await publish(titled)).get("gist");
+  const gist = github.state.gists.get(id);
+  assert.match(gist.history.at(-1).files["pyproject.toml"], /"1_a\.py" = \{ title = "My title" \}/);
+  await publish(submission({ gist: id, previous: ["1_a.py"], files: [{ name: "1_b.py", content: "x" }] }));
+  assert.deepEqual(Object.keys(gist.history.at(-1).files), ["1_b.py"]);
 });

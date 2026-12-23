@@ -138,11 +138,16 @@ export function useScenes(examples) {
 
   // Match a gist by the file we imported, never by the text now in the editor.
   // Keep the text check even without a revision (and don't guess for old drafts).
-  function openGist(origin, original, title) {
+  // `selection` is the class its author chose, until the visitor picks another.
+  function openGist(origin, original, title, selection = "") {
     const known = store.list.find((s) => !s.collection && s.origin?.kind === "gist"
       && s.origin.id === origin.id && s.origin.file === origin.file
       && s.origin.revision === origin.revision && s.original === original);
-    return known ? open(known.id) : add(original, null, origin, title || origin.file.replace(/\.py$/i, ""));
+    if (known) return open(known.id);
+    const added = add(original, null, origin, title || origin.file.replace(/\.py$/i, ""));
+    if (selection) store.list.find((s) => s.id === added.id).selection = selection;
+    save();
+    return current();
   }
 
   function open(id) {

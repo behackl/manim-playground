@@ -29,13 +29,19 @@ function write(key, value) {
 /**
  * A gist's files. The scenes' names keep the reading order and say what is in
  * them: 2_follow_the_dot.py. The description is README.md, which GitHub shows too.
+ * `title` and `scene` (the chosen class) go to pyproject.toml, if the code alone
+ * would show readers something else.
  */
 export function collectionFiles({ description }, scenes) {
   const readme = description?.trim() ? [{ name: "README.md", content: description.trim() + "\n" }] : [];
   return [...readme, ...scenes.map((scene, i) => {
     const slug = displayName(scene).normalize("NFC").replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 60);
-    return { name: `${i + 1}_${slug || "scene"}.py`, content: scene.code };
+    const title = displayName(scene);
+    return {
+      name: `${i + 1}_${slug || "scene"}.py`, content: scene.code,
+      ...(title !== scene.heading && { title }), ...(scene.selection && { scene: scene.selection }),
+    };
   })];
 }
 

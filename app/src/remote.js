@@ -12,6 +12,7 @@ import { parse } from "smol-toml";
 const GIST_ID = /^[0-9a-f]{5,64}$/i;
 const REVISION = /^[0-9a-f]{40}$/i;
 const NAME = /^[\w.-]+$/;
+const CLASS = /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u;
 // Only scripts/dev-publish.js points this elsewhere, at its mock.
 const GITHUB_API = import.meta.env?.VITE_GITHUB_API ?? "https://api.github.com";
 
@@ -31,7 +32,7 @@ function parseAddress(hash, address) {
   const parsed = address(parts);
   const scene = new URLSearchParams(query).get("scene");
   if (scene) {
-    if (!/^[_\p{ID_Start}][_\p{ID_Continue}]*$/u.test(scene)) return { error: "Invalid scene class name." };
+    if (!CLASS.test(scene)) return { error: "Invalid scene class name." };
     parsed.scene = scene;
   }
   return parsed;
@@ -160,16 +161,26 @@ const MAX_BYTES = 1_000_000;
 
 // Optional metadata must never prevent a gist from opening. Don't make any
 // extra requests for a config file or follow the author's link automatically.
-function feedbackUrl(file) {
-  if (file?.truncated || !file?.content || file.content.length > 65536) return null;
+function settings(file) {
+  if (file?.truncated || !file?.content || file.content.length > 65536) return {};
   try {
-    const value = parse(file.content).tool?.["manim-playground"]?.["feedback-url"];
-    if (typeof value !== "string") return null;
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password ? url : null;
+    return parse(file.content).tool?.["manim-playground"] ?? {};
   } catch {
-    return null;
+    return {};
   }
+}
+function feedbackUrl(value) {
+  if (typeof value !== "string" || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  return url.protocol === "https:" && !url.username && !url.password ? url : null;
+}
+/** A file's own title and class: scenes."1_circles.py" = { title = "…", scene = "…" } */
+function sceneSettings(scenes, name) {
+  const { title, scene } = (Object.hasOwn(scenes ?? {}, name) && scenes[name]) || {};
+  return {
+    title: typeof title === "string" ? title.trim().replace(/\s+/g, " ").slice(0, 200) : "",
+    scene: typeof scene === "string" && CLASS.test(scene) ? scene : "",
+  };
 }
 
 /**
@@ -179,6 +190,7 @@ function feedbackUrl(file) {
 export async function fetchGist(id, fetcher = fetch, { revision, file: requested } = {}) {
   const gist = await gistData(id, fetcher, revision, requested);
   const files = [];
+  const { scenes, "feedback-url": feedback } = settings(gist.files?.["pyproject.toml"]);
   const readme = Object.values(gist.files ?? {}).find((file) => /^readme\.md$/i.test(file.filename));
   for (const file of Object.values(gist.files ?? {})) {
     if (!/\.py$/i.test(file.filename)) continue;
@@ -188,7 +200,7 @@ export async function fetchGist(id, fetcher = fetch, { revision, file: requested
       if (file.size > MAX_BYTES) throw new FetchError(`${file.filename} is too large (${file.size} bytes).`);
       content = await fetchText(file.raw_url, fetcher);
     }
-    files.push({ name: file.filename, content });
+    files.push({ name: file.filename, content, ...sceneSettings(scenes, file.filename) });
   }
   const order = new Intl.Collator("en", { numeric: true });
   files.sort((a, b) => order.compare(a.name, b.name));
@@ -198,7 +210,7 @@ export async function fetchGist(id, fetcher = fetch, { revision, file: requested
     description: gist.description || "",
     // Too long for the API to include whole is too long to show.
     readme: readme?.truncated ? "" : readme?.content?.trim() ?? "",
-    feedback: feedbackUrl(gist.files?.["pyproject.toml"]),
+    feedback: feedbackUrl(feedback),
     files,
     url: gist.html_url,
   };

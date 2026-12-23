@@ -20,6 +20,17 @@ test("file names keep the order and pass the service's checks", () => {
   assert.equal(parseSubmission(JSON.stringify(beginPublishing(collection, scenes))).files.length, 4);
 });
 
+test("only titles and classes the code doesn't give away are sent", () => {
+  const files = collectionFiles({}, [
+    { title: "", heading: "From the docstring", name: "A", code: "a" }, { title: "Mine", heading: "From the docstring", name: "A", code: "a" },
+    { name: "MyScene", code: "a" }, { heading: "Two in one", name: "B", selection: "A", code: "a" },
+  ]);
+  assert.deepEqual(files.map(({ title, scene }) => ({ title, scene })), [
+    { title: undefined, scene: undefined }, { title: "Mine", scene: undefined },
+    { title: "MyScene", scene: undefined }, { title: undefined, scene: "A" },
+  ]);
+});
+
 test("publishing again updates the same gist and names the files to replace", () => {
   const first = beginPublishing(collection, scenes.slice(0, 2));
   assert.equal(first.gist, null);

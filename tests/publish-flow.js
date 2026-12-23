@@ -45,6 +45,16 @@ try {
     file("1.py", "What is an updater?", "What"), file("2.py", "Follow the dot", "Follow")]);
   await page.locator(".collection-view li").nth(1).waitFor();
 
+  // A title of one's own, and the first of two classes.
+  await page.locator(".collection-view .open").nth(1).click();
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("\nclass Later(Scene): pass\n");
+  await page.getByRole("combobox", { name: "Scene", exact: true }).selectOption("Follow");
+  await page.locator(".scene-title").click();
+  await page.getByLabel("Scene name").fill('Follow "the" dot!');
+  await page.getByLabel("Scene name").press("Enter");
+  await button("All scenes").click();
   await button("Add a description").click();
   await page.getByLabel("Description", { exact: true }).last().fill("All about $f'(x)$.");
   await button("Done").click();
@@ -86,14 +96,18 @@ try {
   await reader.goto(link);
   const scenes = reader.locator(".file-list strong");
   await scenes.nth(1).waitFor();
-  assert.deepEqual(await scenes.allTextContents(), ["What is an updater?", "Follow the dot"]);
+  assert.deepEqual(await scenes.allTextContents(), ["What is an updater?", 'Follow "the" dot!']);
   await reader.locator(".remote > .markdown .math svg").waitFor();
   await shot(reader, "publish-reader");
   await scenes.first().click();
   await reader.getByText("Review the code before pressing Run").waitFor();
+  await button("Next", reader).click();
+  await reader.locator(".scene-title h2", { hasText: 'Follow "the" dot!' }).waitFor();
+  assert.equal(await reader.getByRole("combobox", { name: "Scene", exact: true }).inputValue(), "Follow");
+  await shot(reader, "publish-reader-scene");
 
   // Reorder and update: GitHub doesn't ask again, the link stays, no old files are left.
-  await button("Move Follow the dot up").click();
+  await button('Move Follow "the" dot! up').click();
   await page.locator(".dot-changed").waitFor();
   await page.locator(".publish").click();
   tab = await publish("Publish changes");
@@ -105,7 +119,7 @@ try {
   await reader.goto("about:blank");
   await reader.goto(link);
   await scenes.nth(1).waitFor();
-  assert.deepEqual(await scenes.allTextContents(), ["Follow the dot", "What is an updater?"]);
+  assert.deepEqual(await scenes.allTextContents(), ['Follow "the" dot!', "What is an updater?"]);
 
   // A crafted link to published/ changes nothing.
   const lure = await context.newPage();

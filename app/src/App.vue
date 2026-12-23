@@ -320,7 +320,11 @@ async function loadRemote() {
     if (!remote.value) return;
     if (!gist.files.length) throw new Error("This gist has no Python (.py) files.");
     // The author's prompt belongs to the original, not to the editable draft.
-    for (const file of gist.files) file.doc = docstring(file.content);
+    for (const file of gist.files) {
+      file.doc = docstring(file.content);
+      file.title ||= file.doc?.title;
+      if (!sceneClasses(file.content).includes(file.scene)) file.scene = "";
+    }
     gistCache = { id: parsed.id, ...gist, pinned: !!parsed.revision };
     selectGist(parsed.file, { hint: takeHint(), requested: parsed.scene });
   } catch (error) {
@@ -339,7 +343,7 @@ function selectGist(name, { push = false, hint = null, requested } = {}) {
     return;
   }
   const source = { kind: "gist", id, file: file?.name ?? null, revision, owner };
-  const opened = file && scenes.openGist(source, file.content, file.doc?.title);
+  const opened = file && scenes.openGist(source, file.content, file.title, file.scene);
   if (file && requested) scenes.select(requested);
   const address = home + sourcePath({ ...source, revision: gistCache.pinned ? revision : null,
     scene: file ? shareSource.value.scene : null });
@@ -635,7 +639,7 @@ addEventListener("popstate", onAddressChange);
     </div>
   </header>
   <CollectionNav v-if="remote?.state === 'ready' && remote.gist?.files.length > 1"
-                 :files="remote.gist.files.map((f) => ({ name: f.name, label: f.doc?.title }))" :current="origin.file" @select="chooseGistFile" />
+                 :files="remote.gist.files.map((f) => ({ name: f.name, label: f.title }))" :current="origin.file" @select="chooseGistFile" />
   <CollectionNav v-else-if="collection && !overview" :current="scene.id"
                  :files="collectionScenes.map((s) => ({ name: s.id, label: displayName(s) }))" @select="openMember" />
   <div v-if="overview" class="scene-bar">
@@ -745,8 +749,8 @@ addEventListener("popstate", onAddressChange);
             <li v-for="file in remote.gist.files" :key="file.name">
               <button type="button" @click="chooseGistFile(file.name)">
                 <span>
-                  <strong>{{ file.doc?.title || file.name }}</strong>
-                  <small v-if="file.doc" class="hint">{{ file.name }}</small>
+                  <strong>{{ file.title || file.name }}</strong>
+                  <small v-if="file.title" class="hint">{{ file.name }}</small>
                 </span>
                 <span class="hint">{{ file.content.split("\n").length }} lines</span>
               </button>
