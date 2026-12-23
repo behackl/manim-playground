@@ -1,0 +1,319 @@
+// Publishes a collection from the playground as a gist of the person who
+// clicked Publish. The static site can't do that alone: GitHub gives out a
+// token only against the app's secret, and not to scripts on other sites.
+//
+//   POST {base}/              the playground's form, in a new tab
+//   GET  {base}/confirm/{id}  "Publish … to your GitHub account?"
+//   POST {base}/confirm/{id}  to GitHub, to sign in and approve
+//   GET  {base}/callback      back from GitHub: create or update the gist,
+//                             revoke the token, on to the playground's page
+//
+// Nothing is stored: a submission waits in memory until it is published, for
+// at most TTL. No request, code or token is ever logged. Needs only Node.
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createServer } from "node:http";
+import { pathToFileURL } from "node:url";
+
+const TTL = 10 * 60_000;
+const MAX_BODY = 512 * 1024;
+const MAX_PENDING_BYTES = 64 * 1024 * 1024;
+const MAX_FILES = 100;
+// Submissions per address and TTL. A whole classroom can share one address.
+const MAX_PER_IP = 60;
+
+const secret = () => randomBytes(24).toString("base64url");
+const sha256 = (text) => createHash("sha256").update(text).digest();
+const same = (a, b) => timingSafeEqual(sha256(a), sha256(b));
+const escape = (text) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A problem to show to the person: message and HTTP status. */
+class Problem extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** The submission as the playground sends it, or a Problem. Trust nothing in it. */
+export function parseSubmission(text) {
+  const bad = (what) => new Problem(`The playground sent something unexpected (${what}). Please try again from there.`);
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch { throw bad("not JSON"); }
+  if (data?.version !== 1) throw bad("version");
+  const { ref, title, gist = null, previous = [], files } = data;
+  const isName = (name) => typeof name === "string" && name.length <= 120
+    && /^[\p{L}\p{N}_][\p{L}\p{N}_ .-]*\.py$/u.test(name);
+  if (typeof ref !== "string" || !/^[\w-]{16,64}$/.test(ref)) throw bad("reference");
+  if (typeof title !== "string" || !title.trim() || title.length > 200 || /\p{Cc}/u.test(title)) throw bad("title");
+  if (gist !== null && (typeof gist !== "string" || !/^[0-9a-f]{5,64}$/.test(gist))) throw bad("gist");
+  if (!Array.isArray(files) || !files.length || files.length > MAX_FILES) throw bad("number of files");
+  for (const file of files) {
+    if (!isName(file?.name)) throw bad("file name");
+    // GitHub refuses blank files.
+    if (typeof file.content !== "string" || !file.content.trim()) throw bad(`${file.name} is empty`);
+  }
+  const names = files.map((file) => file.name);
+  if (new Set(names).size !== names.length) throw bad("two files with one name");
+  if (!Array.isArray(previous) || previous.length > MAX_FILES || !previous.every(isName)) throw bad("previous files");
+  return { ref, title: title.trim(), gist, previous, files: files.map(({ name, content }) => ({ name, content })) };
+}
+
+/** The gist's body for GitHub's API. An update deletes files only the last version had. */
+export function gistBody({ title, gist, previous, files }) {
+  const entries = Object.fromEntries(files.map(({ name, content }) => [name, { content }]));
+  if (!gist) return { description: title, public: false, files: entries };
+  for (const name of previous) entries[name] ??= null;
+  return { description: title, files: entries };
+}
+
+const STYLE = `
+:root { color-scheme: light dark; --page: #f1ece6; --surface: #fffcf8; --line: #ded5cb; --text: #343434; --dim: #655f60; --run: #81b29a; }
+@media (prefers-color-scheme: dark) { :root { --page: #242020; --surface: #302b29; --line: #504540; --text: #f4ece2; --dim: #c7b8ad; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--page); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+main { width: min(100%, 460px); padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+h1 { margin: 0 0 12px; font-size: 19px; line-height: 1.3; }
+p, ol, form { margin: 0 0 14px; } p:last-child { margin: 0; } ol { padding-left: 24px; max-height: 40vh; overflow: auto; }
+.dim { color: var(--dim); font-size: 13px; }
+button { font: inherit; font-weight: 700; padding: 9px 16px; border: 0; border-radius: 7px; background: var(--run); color: #142a1f; cursor: pointer; }
+a { color: inherit; } :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }`;
+const STYLE_HASH = `'sha256-${sha256(STYLE).toString("base64")}'`;
+
+export function createPublisher({
+  clientId, clientSecret, publicUrl, playgroundUrl,
+  githubUrl = "https://github.com", githubApi = "https://api.github.com", gistUrl = "https://gist.github.com",
+  authorizeUrl = `${githubUrl}/login/oauth/authorize`,
+  now = Date.now,
+}) {
+  const site = new URL(publicUrl);
+  const base = site.pathname.replace(/\/$/, "");
+  const playground = new URL(playgroundUrl);
+  const callback = `${site.origin}${base}/callback`;
+  const secure = site.protocol === "https:";
+  const pending = new Map(); // id → { submission, bytes, browser, state?, verifier?, expires }
+  const visits = new Map(); // address → { count, expires }
+  let pendingBytes = 0;
+
+  function forget(id) {
+    pendingBytes -= pending.get(id)?.bytes ?? 0;
+    pending.delete(id);
+  }
+  function expire() {
+    for (const [id, { expires }] of pending) if (expires <= now()) forget(id);
+    for (const [address, { expires }] of visits) if (expires <= now()) visits.delete(address);
+  }
+
+  function send(response, status, title, body, headers = {}) {
+    response.writeHead(status, {
+      "Content-Type": "text/html; charset=utf-8",
+      // Chrome applies form-action to the redirect after a form too.
+      "Content-Security-Policy": `default-src 'none'; style-src ${STYLE_HASH}; form-action 'self' ${new URL(authorizeUrl).origin}; `
+        + "base-uri 'none'; frame-ancestors 'none'",
+      ...headers,
+    });
+    response.end(`<!doctype html><html lang="en"><meta charset="utf-8">`
+      + `<meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title>`
+      + `<style>${STYLE}</style><main><h1>${escape(title)}</h1>${body}</main></html>`);
+  }
+  function redirect(response, location, headers = {}) {
+    response.writeHead(303, { Location: location, ...headers });
+    response.end();
+  }
+  const cookie = (id, value, age) =>
+    `publish_${id}=${value}; Path=${base || "/"}; HttpOnly; SameSite=Lax; Max-Age=${age}${secure ? "; Secure" : ""}`;
+
+  /** A waiting submission, only for the browser that sent it. */
+  function find(request, id) {
+    const found = pending.get(id);
+    const sent = (request.headers.cookie ?? "").split("; ").find((c) => c.startsWith(`publish_${id}=`));
+    if (!found || !sent || !same(sent.slice(sent.indexOf("=") + 1), found.browser)) {
+      throw new Problem("This request has expired. Go back to the playground and press Publish again.", 410);
+    }
+    return found;
+  }
+
+  async function submit(request, response) {
+    // Only the playground may start this, not any page someone is lured to.
+    if (request.headers.origin !== playground.origin) {
+      throw new Problem("Collections can only be published from the playground.", 403);
+    }
+    const address = request.headers["x-real-ip"] ?? request.socket.remoteAddress;
+    const visit = visits.get(address) ?? { count: 0, expires: now() + TTL };
+    visits.set(address, visit);
+    if (++visit.count > MAX_PER_IP) throw new Problem("Too many requests from your network. Try again in 10 minutes.", 429);
+
+    const body = await readBody(request);
+    let text;
+    try {
+      const form = await new Response(body, { headers: { "Content-Type": request.headers["content-type"] ?? "" } }).formData();
+      text = form.get("collection");
+    } catch { /* reported by parseSubmission */ }
+    const submission = parseSubmission(text);
+    if (pendingBytes + body.length > MAX_PENDING_BYTES) {
+      throw new Problem("Too many people are publishing right now. Try again in a few minutes.", 503);
+    }
+    const id = secret();
+    const browser = secret();
+    pending.set(id, { submission, bytes: body.length, browser, expires: now() + TTL });
+    pendingBytes += body.length;
+    redirect(response, `${base}/confirm/${id}`, { "Set-Cookie": cookie(id, browser, TTL / 1000) });
+  }
+
+  // GitHub doesn't ask again once someone has approved the app, so this page
+  // is what keeps a click elsewhere from publishing in their name.
+  function confirm(request, response, id) {
+    const { submission: { title, files, gist } } = find(request, id);
+    const count = files.length === 1 ? "1 scene" : `${files.length} scenes`;
+    send(response, 200, `${gist ? "Update" : "Publish"} “${title}”?`, `
+      <p>${count}, ${gist ? `replacing the last version in <a href="${escape(gistUrl)}/${gist}">your gist</a>`
+        : "as a new gist in your GitHub account"}:</p>
+      <ol>${files.map(({ name }) => `<li>${escape(name)}</li>`).join("")}</ol>
+      <p class="dim">${gist ? "Everyone with the link will see the new version. GitHub keeps the old ones in the gist’s history."
+        : "It is unlisted, but anyone with the link can read it. You can delete it on GitHub at any time."}</p>
+      <form method="post"><button>Continue with GitHub</button></form>
+      <p class="dim">GitHub’s permission covers all your gists. This service only writes this one, then gives up
+        its access. It keeps no copy.</p>`);
+  }
+
+  function authorize(request, response, id) {
+    if (request.headers.origin !== site.origin) throw new Problem("Please confirm on this page.", 403);
+    const entry = find(request, id);
+    entry.state = secret();
+    entry.verifier = secret() + secret();
+    const url = new URL(authorizeUrl);
+    url.search = new URLSearchParams({
+      client_id: clientId, redirect_uri: callback, scope: "gist", state: `${id}.${entry.state}`,
+      code_challenge: sha256(entry.verifier).toString("base64url"), code_challenge_method: "S256",
+    });
+    redirect(response, url.href);
+  }
+
+  async function github(url, options, failed) {
+    try {
+      return await fetch(url, { ...options, signal: AbortSignal.timeout(20_000), headers: {
+        Accept: "application/json", "Content-Type": "application/json", "User-Agent": "manim-playground-publish",
+        ...options.headers,
+      } });
+    } catch {
+      throw new Problem(`GitHub did not answer. ${failed}`, 502);
+    }
+  }
+
+  async function finish(request, response, query) {
+    const [id, state = ""] = (query.get("state") ?? "").split(".");
+    const { submission, verifier, state: expected } = find(request, id);
+    if (!expected || !same(state, expected)) throw new Problem("This sign-in does not belong to your request.", 400);
+    forget(id); // each approval counts once
+    response.setHeader("Set-Cookie", cookie(id, "", 0));
+    const again = "Nothing was published. Go back to the playground and try again.";
+    if (query.get("error") === "access_denied") throw new Problem("You did not give permission, so nothing was published.");
+    if (!query.get("code")) throw new Problem(`GitHub could not sign you in. ${again}`, 502);
+
+    const signIn = await github(`${githubUrl}/login/oauth/access_token`, {
+      method: "POST",
+      body: JSON.stringify({
+        client_id: clientId, client_secret: clientSecret, code: query.get("code"), redirect_uri: callback, code_verifier: verifier,
+      }),
+    }, again);
+    const { access_token: token } = await signIn.json().catch(() => ({}));
+    if (!token) throw new Problem(`GitHub could not sign you in. ${again}`, 502);
+    const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
+    try {
+      if (submission.gist && submission.previous.length) {
+        // GitHub refuses to delete a file the author already deleted there.
+        const current = await github(`${githubApi}/gists/${submission.gist}`, { headers }, again);
+        const { files = {} } = current.ok ? await current.json() : {};
+        submission.previous = submission.previous.filter((name) => name in files);
+      }
+      const saved = await github(`${githubApi}/gists${submission.gist ? `/${submission.gist}` : ""}`, {
+        method: submission.gist ? "PATCH" : "POST",
+        headers,
+        body: JSON.stringify(gistBody(submission)),
+      }, "The gist may not have been saved: check your gists on GitHub before trying again.");
+      if (submission.gist && saved.status === 404) {
+        throw new Problem("This gist was deleted, or belongs to another GitHub account. To make a new one, choose "
+          + "“Publish as a new gist” in the playground.", 404);
+      }
+      if (!saved.ok) throw new Problem(`GitHub refused the gist (HTTP ${saved.status}). ${again}`, 502);
+      const gist = await saved.json();
+      redirect(response, new URL(`published/#${new URLSearchParams({ gist: gist.id, ref: submission.ref })}`, playground).href);
+    } finally {
+      // Not needed any more. The approval stays, so the next update is quick.
+      await fetch(`${githubApi}/applications/${clientId}/token`, {
+        method: "DELETE",
+        signal: AbortSignal.timeout(10_000),
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
+          Accept: "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "manim-playground-publish",
+        },
+        body: JSON.stringify({ access_token: token }),
+      }).then((revoked) => {
+        if (!revoked.ok) console.error(`could not revoke a token: HTTP ${revoked.status}`);
+      }, () => console.error("could not revoke a token: no answer"));
+    }
+  }
+
+  async function handle(request, response) {
+    expire();
+    for (const [name, value] of Object.entries({
+      "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
+    })) response.setHeader(name, value);
+    try {
+      const url = new URL(request.url, site.origin);
+      if (base && !`${url.pathname}/`.startsWith(`${base}/`)) throw new Problem("There is no such page.", 404);
+      const path = url.pathname.slice(base.length) || "/";
+      const route = `${request.method} ${path.replace(/^\/confirm\/[\w-]+$/, "/confirm")}`;
+      const id = path.split("/")[2];
+      if (route === "POST /") await submit(request, response);
+      else if (route === "GET /confirm") confirm(request, response, id);
+      else if (route === "POST /confirm") authorize(request, response, id);
+      else if (route === "GET /callback") await finish(request, response, url.searchParams);
+      else if (route === "GET /") redirect(response, playground.href);
+      else throw new Problem("There is no such page.", 404);
+    } catch (error) {
+      if (!(error instanceof Problem)) console.error(error.stack); // our bug: stack only, no request data
+      if (response.headersSent) return response.destroy();
+      const message = error instanceof Problem ? error.message : "Something went wrong here. Nothing is stored; please try again.";
+      send(response, error.status ?? 500, "Not published", `<p>${escape(message)}</p>
+        <p class="dim">Your collection is still in the playground. You can close this tab.</p>`,
+      error.status === 413 ? { Connection: "close" } : {});
+    }
+  }
+
+  const server = createServer(handle);
+  server.requestTimeout = 30_000;
+  const timer = setInterval(expire, 60_000);
+  timer.unref();
+  return { server, size: () => ({ count: pending.size, bytes: pendingBytes }) };
+}
+
+async function readBody(request) {
+  const tooLarge = () => new Problem("This collection is too large to publish (over 500 kB).", 413);
+  if (Number(request.headers["content-length"]) > MAX_BODY) throw tooLarge();
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw tooLarge();
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const { env } = process;
+  const missing = ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "PUBLIC_URL", "PLAYGROUND_URL"].filter((name) => !env[name]);
+  if (missing.length) {
+    console.error(`error: set ${missing.join(", ")} (see README.md, "Publish service").`);
+    process.exit(1);
+  }
+  const { server } = createPublisher({
+    clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET,
+    publicUrl: env.PUBLIC_URL, playgroundUrl: env.PLAYGROUND_URL,
+    githubUrl: env.GITHUB_URL, githubApi: env.GITHUB_API,
+  });
+  const port = Number(env.PORT ?? 8787);
+  server.listen(port, env.HOST ?? "127.0.0.1", () => console.log(`publish service on port ${port} for ${env.PLAYGROUND_URL}`));
+}
