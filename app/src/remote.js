@@ -12,6 +12,8 @@ import { parse } from "smol-toml";
 const GIST_ID = /^[0-9a-f]{5,64}$/i;
 const REVISION = /^[0-9a-f]{40}$/i;
 const NAME = /^[\w.-]+$/;
+// Only scripts/dev-publish.js points this elsewhere, at its mock.
+const GITHUB_API = import.meta.env?.VITE_GITHUB_API ?? "https://api.github.com";
 
 /** `{ kind: "gist", id, file }` from a gist page's hash, or an error. */
 export function parseGistHash(hash) {
@@ -202,7 +204,7 @@ export async function fetchGist(id, fetcher = fetch, { revision, file: requested
 async function gistData(id, fetcher, revision, requested) {
   let response;
   try {
-    response = await fetcher(`https://api.github.com/gists/${id}${revision ? `/${revision}` : ""}`, {
+    response = await fetcher(`${GITHUB_API}/gists/${id}${revision ? `/${revision}` : ""}`, {
       headers: { Accept: "application/vnd.github+json" },
     });
   } catch {

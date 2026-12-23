@@ -101,6 +101,7 @@ export default defineConfig({
         main: resolve(app, "index.html"),
         gist: resolve(app, "gist/index.html"),
         gh: resolve(app, "gh/index.html"),
+        published: resolve(app, "published/index.html"),
       },
       output: {
         // behackl.dev's nginx serves .mjs as application/octet-stream.

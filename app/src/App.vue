@@ -5,6 +5,7 @@ import {
   chooseFile, fetchGist, fetchRepoFile, parseGhHash, parseGistHash, sourceLabel, sourcePath, sourceUrl,
 } from "./remote.js";
 import { KEY as SCENES_KEY, displayName, useScenes } from "./scenes.js";
+import { usePublished } from "./published.js";
 import { docstring } from "./docstring.js";
 import { sceneClasses, selectionError } from "./classes.js";
 import { sceneError } from "./traceback.js";
@@ -17,6 +18,7 @@ import Collection from "./Collection.vue";
 import CollectionNav from "./CollectionNav.vue";
 import Gallery from "./Gallery.vue";
 import Parameters from "./Parameters.vue";
+import Publish from "./Publish.vue";
 import Share from "./Share.vue";
 import Spinner from "./Spinner.vue";
 import Timeline from "./Timeline.vue";
@@ -177,7 +179,12 @@ function importMembers(files) {
     scenes.moveTo(scenes.add(text, null, null, title).id, id);
   }
 }
+// The button needs a service to talk to: set at build time (README, "Publish service").
+const canPublish = !!import.meta.env.VITE_PUBLISH_URL;
+const published = usePublished();
+onBeforeUnmount(published.stop);
 function removeCollection() {
+  published.forget(collection.value.id);
   scenes.removeCollection(collection.value.id);
   show(scenes.current() ?? scenes.add(STARTER));
 }
@@ -630,6 +637,8 @@ addEventListener("popstate", onAddressChange);
       {{ collectionScenes.length }} {{ collectionScenes.length === 1 ? "scene" : "scenes" }}<span class="dot">·</span>
       <span aria-live="polite">{{ draftNote }}</span>
     </span>
+    <Publish v-if="canPublish" :key="collection.id" :collection="collection" :scenes="collectionScenes"
+             :record="published.records[collection.id]" />
   </div>
   <div v-else-if="picking" class="scene-bar">
     <h2 class="scene-name">{{ remote.state === "choose" ? "Choose a scene" : "Open from GitHub" }}</h2>
@@ -656,6 +665,8 @@ addEventListener("popstate", onAddressChange);
     <Share v-if="origin?.kind === 'gist' && !collection" :key="scene.id" :source="shareSource" :pinned="remote?.gist?.pinned"
            :modified="modified" :feedback="remote?.gist?.feedback" :renderer="!!stage" @download="downloadCode"
            :position="shownSource !== null && !playback?.live ? playback.position : null" />
+    <Publish v-if="collection && canPublish" :key="collection.id" :collection="collection" :scenes="collectionScenes"
+             :record="published.records[collection.id]" />
     <div v-if="example" class="menu">
       <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
               :aria-expanded="openMenu === 'scene'" @click="toggleMenu('scene')">

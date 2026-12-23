@@ -55,6 +55,8 @@ pnpm test              # unit tests (timeline, scenes, GitHub links)
 pnpm test:python       # packet timing and checkpoints with desktop Manim
 pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm dev
 pnpm test:collections  # Chrome with WebGPU and a mock gist; needs pnpm dev
+pnpm test:local-collections  # one's own collections in Chrome; needs pnpm dev
+pnpm test:publish      # publishing to a mock GitHub in Chrome; starts its own server
 pnpm test:editor       # rerenders and editing in Chrome; needs pnpm dev
 pnpm test:parameters   # parameter controls in Chrome; needs pnpm dev
 ```
@@ -86,6 +88,7 @@ some Safari-only behaviour, so check Safari before deploying.
 |---|---|
 | `/manim/web/` | your scenes and the examples |
 | `/manim/web/gist/#{id}[/{file}]` | a GitHub gist; with several `.py` files, a list to pick from |
+| `/manim/web/published/` | the link, after publishing a collection |
 | `/manim/web/gh/#{owner}/{repo}/{ref}/{path}` | a `.py` file in a public repository |
 
 The gallery's "Open from GitHub" takes the URLs people copy (gist pages, `github.com/…/blob/…`,
@@ -154,7 +157,65 @@ sample_x = 2          # @number(min=-6, max=6, step=0.1, label="Dot x-coordinate
 The editor parses these comments without running Python. Calls, computed
 expressions, duplicate assignments and malformed controls stay ordinary code.
 
-## Collections
+## Your own collections
+
+**Open Scene → New collection** groups scenes in reading order. Add new scenes,
+your existing ones or `.py` files, and reorder them with the arrows. A scene is
+in at most one collection; removing it there moves it back to **Your scenes**.
+Collections are saved in this browser, and unlike other scenes they are never
+dropped to make room for newer ones. With the playground open in several tabs,
+each takes over the others' changes.
+
+**Publish** saves the collection as an unlisted gist in your GitHub account and
+gives you a link. Publishing again updates the same gist, so the link stays the
+same; GitHub keeps the earlier versions. Files you added to the gist on GitHub
+stay. Deleting a collection here doesn't delete its gist. The button appears
+only in builds with a publish service (below).
+
+## Publish service
+
+`publish/server.js` is a small Node server without dependencies. GitHub gives
+out tokens only against an app's secret, which a static page can't keep, so the
+playground submits a collection to the service in a new tab. The service asks for
+confirmation, sends the visitor to GitHub to sign in, saves the gist, revokes the
+token and returns to `/manim/web/published/`. Submissions wait in memory for
+at most ten minutes. It stores nothing and logs no requests, codes or tokens.
+
+To try it without a GitHub app, with a mock GitHub on the same address:
+
+```sh
+pnpm dev:publish
+```
+
+To deploy it:
+
+1. Register an [OAuth app](https://github.com/settings/applications/new) with the
+   callback URL `https://publish.manim.behackl.dev/callback`.
+2. Run one instance of `node publish/server.js` with these variables:
+
+   | Variable | Example |
+   |---|---|
+   | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | from the OAuth app |
+   | `PUBLIC_URL` | `https://publish.manim.behackl.dev` |
+   | `PLAYGROUND_URL` | `https://behackl.dev/manim/web/` |
+   | `PORT`, `HOST` | `8787`, `127.0.0.1` (defaults) |
+
+3. Proxy the subdomain to it. The service limits submissions per address, which it
+   takes from `X-Real-IP`, so the proxy must set it. Codes are in the callback's
+   query, so keep them out of the access log:
+
+   ```nginx
+   location / {
+     proxy_pass http://127.0.0.1:8787;
+     proxy_set_header X-Real-IP $remote_addr;
+     client_max_body_size 600k;
+     access_log off;
+   }
+   ```
+
+4. Build the playground with `VITE_PUBLISH_URL=https://publish.manim.behackl.dev/ pnpm deploy`.
+
+## Collections from GitHub
 
 Put one runnable scene per Python file in a gist. Number the files to set the
 reading order (`2_gradients.py` comes before `10_materials.py`). No config file
