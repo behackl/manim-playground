@@ -174,7 +174,7 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
         <ul class="scene-list">
           <li v-for="scene in scenes" :key="scene.id" :class="{ current: scene.id === current }">
             <button type="button" class="scene-open" :data-scene="scene.id" @click="pick('open', scene.id)">
-              <strong>{{ displayName(scene) }}<code v-if="scene.title && scene.title !== (scene.selection || scene.name)"
+              <strong>{{ displayName(scene) }}<code v-if="displayName(scene) !== (scene.selection || scene.name)"
                 class="class-name">{{ scene.selection || scene.name }}</code></strong>
               <span class="hint">
                 {{ ago(scene.edited) }}<template v-if="exampleTitle(scene.example, examples)">

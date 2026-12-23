@@ -17,8 +17,8 @@ const payload = ref("");
 const message = ref("");
 const link = computed(() => props.record
   && new URL(import.meta.env.BASE_URL + sourcePath({ kind: "gist", id: props.record.gist }), location.href).href);
-const problem = computed(() => publishProblem(props.scenes));
-const changed = computed(() => props.record?.print !== fingerprint(props.collection.title, collectionFiles(props.scenes)));
+const problem = computed(() => publishProblem(props.collection, props.scenes));
+const changed = computed(() => props.record?.print !== fingerprint(props.collection.title, collectionFiles(props.collection, props.scenes)));
 
 watch(() => props.record?.at, () => { message.value = props.record ? "Published" : ""; });
 

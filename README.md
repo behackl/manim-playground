@@ -162,6 +162,7 @@ expressions, duplicate assignments and malformed controls stay ordinary code.
 **Open Scene → New collection** groups scenes in reading order. Add new scenes,
 your existing ones or `.py` files, and reorder them with the arrows. A scene is
 in at most one collection; removing it there moves it back to **Your scenes**.
+The description takes Markdown and LaTeX; published, it is the gist's `README.md`.
 Collections are saved in this browser, and unlike other scenes they are never
 dropped to make room for newer ones. With the playground open in several tabs,
 each takes over the others' changes.
@@ -220,11 +221,12 @@ To deploy it:
 Put one runnable scene per Python file in a gist. Number the files to set the
 reading order (`2_gradients.py` comes before `10_materials.py`). No config file
 is needed. Share the gist link for the overview, or pick a scene and copy the
-address to start there.
+address to start there. A `README.md` appears as the description above the scenes.
 
 To give a scene a title and optional instructions, start the file with a Python
 module docstring. Its first nonempty line is the title, and the remaining lines
-appear as collapsible plain text. For example:
+appear as collapsible instructions. This works in your own scenes too, unless you
+rename them. For example:
 
 ```python
 """Which circle will be filled?
@@ -246,6 +248,11 @@ class TwoCircles(Scene):
 A shebang, comments and blank lines can precede the docstring. Use ordinary
 quotes and actual line breaks, not escape sequences. Files without a supported
 docstring are listed by filename.
+
+Instructions and descriptions are Markdown with LaTeX formulas in `$…$` and
+`$$…$$`, rendered by MathJax. Start a docstring with `r"""` if it has backslashes.
+HTML is shown as text, and images as links, so opening a collection contacts no
+other sites. Line breaks in docstrings are kept.
 
 Previous, Next and browser history keep the same Python session open. Edits
 stay in this browser, with the other recent scenes. **Show changes** compares

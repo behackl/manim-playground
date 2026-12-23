@@ -179,6 +179,7 @@ function feedbackUrl(file) {
 export async function fetchGist(id, fetcher = fetch, { revision, file: requested } = {}) {
   const gist = await gistData(id, fetcher, revision, requested);
   const files = [];
+  const readme = Object.values(gist.files ?? {}).find((file) => /^readme\.md$/i.test(file.filename));
   for (const file of Object.values(gist.files ?? {})) {
     if (!/\.py$/i.test(file.filename)) continue;
     let content = file.content;
@@ -195,6 +196,8 @@ export async function fetchGist(id, fetcher = fetch, { revision, file: requested
     revision: gist.history?.[0]?.version ?? revision ?? null,
     owner: gist.owner?.login ?? null,
     description: gist.description || "",
+    // Too long for the API to include whole is too long to show.
+    readme: readme?.truncated ? "" : readme?.content?.trim() ?? "",
     feedback: feedbackUrl(gist.files?.["pyproject.toml"]),
     files,
     url: gist.html_url,

@@ -49,10 +49,37 @@ try {
   assert.ok(row.height < 60, `a scene takes one line, not ${row.height}px`);
   await screenshot("own-overview");
 
+  // A description in Markdown and TeX, as one writes it.
+  await button("Add a description").click();
+  await page.getByLabel("Description", { exact: true }).last().fill(
+    "Updaters run **every frame**: $\\boxed{f(x)}$\n\n$$\n\\frac{d}{dt} x(t) = v(t)\n$$\n\n- for $x \\ge 0$\n- see [the docs](https://docs.manim.community)\n\n<img src=x onerror=alert(1)>");
+  const description = page.locator(".description .markdown");
+  await description.locator(".math.block svg").waitFor();
+  await button("Done").click();
+  assert.equal(await description.locator("strong").textContent(), "every frame");
+  assert.equal(await description.locator(".math svg").count(), 3);
+  assert.equal(await description.locator("img").count(), 0);
+  await screenshot("own-description");
+
   // Work through it: a scene runs, Next goes on, All scenes comes back.
   await page.locator(".collection-view .open").first().click();
   await status("Follow");
   assert.match(await page.locator(".cm-content").textContent(), /class Follow/);
+  // Its docstring shows as instructions, live, and names the scene.
+  assert.match(await page.locator(".instructions .markdown").textContent(), /Press Run/);
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" closely");
+  assert.equal(await page.locator(".scene-title h2").textContent(), "Follow the dot closely");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" It draws $x^2 + y^2 = r^2$.");
+  await page.locator(".instructions .math svg").waitFor();
+  const nav = await page.locator(".collection").boundingBox();
+  assert.ok(nav.y < (await page.locator(".scene-title").boundingBox()).y, "navigation above the title");
+  await screenshot("own-instructions");
   await button("Next").click();
   await status("MyScene");
   assert.match(await page.locator(".cm-content").textContent(), /# my edit/);
@@ -72,7 +99,7 @@ try {
   await button("Move MyScene back to your scenes").click();
   await other.waitForFunction(() => !document.querySelector(".collection"));
   await other.close();
-  assert.deepEqual(await titles(), ["Follow the dot", "What is an updater?"]);
+  assert.deepEqual(await titles(), ["Follow the dot closely", "What is an updater?"]);
 
   await page.setViewportSize({ width: 390, height: 780 });
   await screenshot("own-phone");

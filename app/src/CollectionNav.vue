@@ -30,14 +30,19 @@ const index = computed(() => props.files.findIndex((file) => file.name === props
 </template>
 
 <style scoped>
-.collection { display: flex; align-items: center; gap: 6px; padding: 7px 13px;
-  border-bottom: 1px solid var(--line); font-size: 12px; }
-.collection select { flex: 1; min-width: 0; text-overflow: ellipsis; }
+/* A row of the page, above the scene's name; lines up with the panels. */
+.collection { flex: none; display: flex; align-items: center; gap: 6px; width: min(100%, 1600px); margin: 0 auto;
+  padding: 12px 24px 0; font-size: 12px; }
+.collection select { flex: 0 1 44ch; min-width: 0; text-overflow: ellipsis; }
 .collection button { flex: none; gap: 2px; padding-inline: 6px; }
-.collection .link { padding-left: 0; }
+.collection .link { padding-left: 0; margin-right: 6px; }
 .collection svg { width: 14px; height: 14px; }
+@media (max-width: 860px) {
+  .collection { padding: 10px 12px 0; }
+  .collection select { flex: 1; }
+}
 @media (max-width: 480px) {
-  .collection { padding-inline: 9px; gap: 4px; }
+  .collection { gap: 4px; }
   .collection button { min-width: 39px; min-height: 39px; }
   .collection button span { display: none; }
   .collection svg { width: 18px; height: 18px; }

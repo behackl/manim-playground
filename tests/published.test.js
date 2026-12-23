@@ -15,8 +15,8 @@ const scenes = [{ title: "What is an updater?", code: "a" }, { name: "MyScene", 
 const GIST = "abcdef0123456789";
 
 test("file names keep the order and pass the service's checks", () => {
-  assert.deepEqual(collectionFiles(scenes).map((f) => f.name),
-    ["1_what_is_an_updater.py", "2_my_scene.py", "3_übung_π_x.py", "4_scene.py"]);
+  assert.deepEqual(collectionFiles({ description: " Read *me* " }, scenes).map((f) => f.name),
+    ["README.md", "1_what_is_an_updater.py", "2_my_scene.py", "3_übung_π_x.py", "4_scene.py"]);
   assert.equal(parseSubmission(JSON.stringify(beginPublishing(collection, scenes))).files.length, 4);
 });
 
@@ -44,8 +44,8 @@ test("a link that is not an answer to a submission changes nothing", () => {
 });
 
 test("what can't be published says why", () => {
-  assert.equal(publishProblem(scenes), null);
-  assert.match(publishProblem([]), /Add a scene/);
-  assert.match(publishProblem([{ title: "Blank", code: " \n" }]), /“Blank” is empty/);
-  assert.match(publishProblem([{ title: "Big", code: "x".repeat(500_000) }]), /too large/);
+  assert.equal(publishProblem(collection, scenes), null);
+  assert.match(publishProblem(collection, []), /Add a scene/);
+  assert.match(publishProblem(collection, [{ title: "Blank", code: " \n" }]), /“Blank” is empty/);
+  assert.match(publishProblem(collection, [{ title: "Big", code: "x".repeat(500_000) }]), /too large/);
 });

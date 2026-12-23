@@ -127,8 +127,28 @@ dialog.gallery::backdrop { background: var(--backdrop); backdrop-filter: blur(2p
   background: var(--raised); border-bottom: 1px solid var(--line); font-size: 12px; }
 .instructions { flex: none; padding: 0 13px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .instructions summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 8px 0; }
-.instructions p { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere;
-  max-height: min(16dvh, 10em); overflow: auto; }
+.instructions .markdown { margin: 0 0 10px; max-height: min(24dvh, 16em); overflow: auto; }
+
+/* -- descriptions (Markdown.vue) --------------------------------------------------- */
+.markdown { overflow-wrap: anywhere; line-height: 1.5; }
+.markdown.plain { white-space: pre-wrap; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 10px; }
+.markdown :is(h1, h2, h3, h4, h5, h6) { margin: 14px 0 6px; font-size: 14px; font-weight: 700; color: var(--text); }
+.markdown h1 { font-size: 17px; }
+.markdown h2 { font-size: 15.5px; }
+.markdown ul { list-style: disc; padding-left: 22px; }
+.markdown ol { list-style: decimal; padding-left: 22px; }
+.markdown a { color: var(--accent); text-decoration: underline; }
+.markdown code { font: .9em ui-monospace, monospace; padding: 1px 4px; border-radius: 4px; background: var(--raised); }
+.markdown pre { padding: 8px 10px; overflow-x: auto; border-radius: 6px; background: var(--raised); }
+.markdown pre code { padding: 0; background: none; }
+.markdown blockquote { padding-left: 12px; border-left: 3px solid var(--line-strong); color: var(--dim); }
+.markdown :is(th, td) { padding: 3px 9px; border: 1px solid var(--line); }
+.markdown .math svg { display: inline; max-width: 100%; }
+.markdown .math :is(line[data-line], rect[data-frame]) { stroke-width: 70px; fill: none; }
+.markdown .math.block { display: block; margin: 0 0 10px; overflow-x: auto; text-align: center; }
 .scene.empty .transport, .scene.empty #timeline { display: none; }
 .first-run { position: absolute; inset: 0; display: grid; place-items: center;
   overflow: auto; padding: 18px; text-align: center; }

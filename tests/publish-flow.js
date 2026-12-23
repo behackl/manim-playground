@@ -45,6 +45,10 @@ try {
     file("1.py", "What is an updater?", "What"), file("2.py", "Follow the dot", "Follow")]);
   await page.locator(".collection-view li").nth(1).waitFor();
 
+  await button("Add a description").click();
+  await page.getByLabel("Description", { exact: true }).last().fill("All about $f'(x)$.");
+  await button("Done").click();
+
   // Publish: a new tab goes through the service and GitHub, and comes back.
   async function publish(name) {
     const opened = context.waitForEvent("page");
@@ -83,6 +87,8 @@ try {
   const scenes = reader.locator(".file-list strong");
   await scenes.nth(1).waitFor();
   assert.deepEqual(await scenes.allTextContents(), ["What is an updater?", "Follow the dot"]);
+  await reader.locator(".remote > .markdown .math svg").waitFor();
+  await shot(reader, "publish-reader");
   await scenes.first().click();
   await reader.getByText("Review the code before pressing Run").waitFor();
 

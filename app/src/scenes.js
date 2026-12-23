@@ -1,5 +1,6 @@
 import { reactive } from "vue";
 import { sceneClasses } from "./classes.js";
+import { docstring } from "./docstring.js";
 
 // The user's scenes, in localStorage: the code, a name (the last Scene class
 // in it), the example or link it came from (`origin`, remote.js), and when it
@@ -9,15 +10,17 @@ import { sceneClasses } from "./classes.js";
 // they are one click away in the gallery anyway. Storage is
 // optional: missing, invalid or full storage never blocks the editor.
 //
-// A collection is an ordered list of these scenes ({ id, title, order, edited });
+// A collection is an ordered list of these scenes ({ id, title, description, order, edited });
 // a scene is in at most one (`scene.collection`). Scenes in a collection are
 // kept until the user removes them: LIMIT only counts the others.
 export const KEY = "manim.playground.scenes.v1";
 const OLD_KEY = "manim.playground.workbench.v1"; // drafts per example, before scenes
 const LIMIT = 20;
 
-/** What a scene is called: the user's title, else its class name. */
-export const displayName = (scene) => scene?.title || scene?.selection || scene?.name || "Untitled";
+/** What a scene is called: the user's title, else its docstring's, else its class name. */
+export const displayName = (scene) => scene?.title || automaticName(scene);
+export const automaticName = (scene) => scene?.heading || scene?.selection || scene?.name || "Untitled";
+const heading = (code) => docstring(code)?.title.slice(0, 200) ?? "";
 
 export function sceneName(code, classes = sceneClasses(code)) {
   if (classes.length) return classes.at(-1);
@@ -61,9 +64,11 @@ function read(examples) {
 /** Saved scenes and collections that agree on which scene is where. */
 function validated(saved) {
   const list = saved.list.filter((s) => s && typeof s.id === "string" && typeof s.code === "string");
+  for (const scene of list) scene.heading ??= heading(scene.code); // from before headings
   const collections = (Array.isArray(saved.collections) ? saved.collections : [])
     .filter((c) => c && typeof c.id === "string" && typeof c.title === "string" && Array.isArray(c.order));
   for (const collection of collections) {
+    if (typeof collection.description !== "string") collection.description = "";
     const members = list.filter((s) => s.collection === collection.id).map((s) => s.id);
     const known = [...new Set(collection.order)].filter((id) => members.includes(id));
     collection.order = [...known, ...members.filter((id) => !known.includes(id))];
@@ -122,7 +127,7 @@ export function useScenes(examples) {
    */
   function add(code, example = null, origin = null, title = "") {
     dropPristine();
-    const scene = { id: newId(), code, name: sceneName(code), title, example, edited: Date.now(), pristine: true,
+    const scene = { id: newId(), code, name: sceneName(code), heading: heading(code), title, example, edited: Date.now(), pristine: true,
                     origin, trusted: !origin };
     if (origin?.kind === "gist") scene.original = code;
     store.list.unshift(scene);
@@ -155,6 +160,7 @@ export function useScenes(examples) {
     if (scene.original === code) scene.trusted = false;
     scene.pristine = false;
     scene.name = sceneName(code, classes);
+    scene.heading = heading(code);
     scene.edited = Date.now();
     save();
   }
@@ -204,7 +210,7 @@ export function useScenes(examples) {
   const members = (id) => (collection(id)?.order ?? []).map((scene) => store.list.find((s) => s.id === scene));
 
   function addCollection(title = "Untitled collection") {
-    const added = { id: newId(), title, order: [], edited: Date.now() };
+    const added = { id: newId(), title, description: "", order: [], edited: Date.now() };
     store.collections.unshift(added);
     save();
     return collection(added.id);
@@ -215,6 +221,15 @@ export function useScenes(examples) {
     const clean = title.trim().replace(/\s+/g, " ").slice(0, 100);
     if (!target || !clean || clean === target.title) return;
     target.title = clean;
+    target.edited = Date.now();
+    save();
+  }
+
+  /** Markdown, shown above the scenes. */
+  function describe(id, description) {
+    const target = collection(id);
+    if (!target || description === target.description) return;
+    target.description = description.slice(0, 50_000);
     target.edited = Date.now();
     save();
   }
@@ -265,6 +280,6 @@ export function useScenes(examples) {
 
   return {
     store, state, current, add, open, openGist, update, remove, trust, rename, select, sync,
-    collection, members, addCollection, renameCollection, moveTo, reorder, removeCollection,
+    collection, members, addCollection, renameCollection, describe, moveTo, reorder, removeCollection,
   };
 }

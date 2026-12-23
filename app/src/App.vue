@@ -4,7 +4,7 @@ import { EXAMPLES, STARTER, exampleById } from "./examples/index.js";
 import {
   chooseFile, fetchGist, fetchRepoFile, parseGhHash, parseGistHash, sourceLabel, sourcePath, sourceUrl,
 } from "./remote.js";
-import { KEY as SCENES_KEY, displayName, useScenes } from "./scenes.js";
+import { KEY as SCENES_KEY, automaticName, displayName, useScenes } from "./scenes.js";
 import { usePublished } from "./published.js";
 import { docstring } from "./docstring.js";
 import { sceneClasses, selectionError } from "./classes.js";
@@ -17,6 +17,7 @@ import { setTheme, themeChoice } from "./theme.js";
 import Collection from "./Collection.vue";
 import CollectionNav from "./CollectionNav.vue";
 import Gallery from "./Gallery.vue";
+import Markdown from "./Markdown.vue";
 import Parameters from "./Parameters.vue";
 import Publish from "./Publish.vue";
 import Share from "./Share.vue";
@@ -175,7 +176,7 @@ function newMember() {
 function importMembers(files) {
   const { id } = collection.value;
   for (const { name, text } of files) {
-    const title = docstring(text)?.title || name.replace(/\.py$/i, "");
+    const title = docstring(text) ? "" : name.replace(/\.py$/i, "");
     scenes.moveTo(scenes.add(text, null, null, title).id, id);
   }
 }
@@ -227,9 +228,9 @@ function finishRename(keep) {
   if (!renaming.value) return;
   renaming.value = false;
   if (!keep) return;
-  // The class name typed back counts as no title: it then follows the code again.
+  // The automatic name typed back counts as no title: it then follows the code again.
   const title = nameDraft.value.trim();
-  scenes.rename(title === scene.value?.name ? "" : title);
+  scenes.rename(title === automaticName(scene.value) ? "" : title);
 }
 // Keyboard: Mod+O opens the gallery, Mod+Shift+N a new scene (Mod+N is the
 // browser's new window). Not while typing in a text field other than the editor.
@@ -259,6 +260,8 @@ const remote = ref(null); // { state: "loading" | "choose" | "ready" | "error", 
 // Keep the whole gist while navigating: one GitHub API request per visit.
 let gistCache = null;
 const picking = computed(() => !!overview.value || (!!remote.value && remote.value.state !== "ready"));
+// From a link, the author's; in the user's own scenes, as they write it.
+const instructions = computed(() => (remote.value ? remote.value.doc : docstring(code.value))?.instructions);
 const modified = computed(() => scene.value?.original != null && scene.value.original !== code.value);
 const firstRun = computed(() => remote.value?.state === "ready" && shownSource.value === null);
 const review = computed(() => firstRun.value || (!picking.value && scene.value?.trusted === false));
@@ -631,6 +634,10 @@ addEventListener("popstate", onAddressChange);
       </div>
     </div>
   </header>
+  <CollectionNav v-if="remote?.state === 'ready' && remote.gist?.files.length > 1"
+                 :files="remote.gist.files" :current="origin.file" @select="chooseGistFile" />
+  <CollectionNav v-else-if="collection && !overview" :current="scene.id"
+                 :files="collectionScenes.map((s) => ({ name: s.id, label: displayName(s) }))" @select="openMember" />
   <div v-if="overview" class="scene-bar">
     <h2 class="scene-name">{{ collection.title }}</h2>
     <span class="scene-meta">
@@ -652,14 +659,14 @@ addEventListener("popstate", onAddressChange);
              @keydown.escape.prevent="finishRename(false)">
     </form>
     <button v-else type="button" class="scene-title" title="Rename this scene" @click="startRename">
-      <h2 class="scene-name" :class="{ question: remote?.doc }">{{ displayName(scene) }}</h2>
+      <h2 class="scene-name" :class="{ question: remote?.doc || scene?.heading }">{{ displayName(scene) }}</h2>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" /></svg>
     </button>
     <span class="scene-meta">
       <template v-if="collection">in {{ collection.title }}<span class="dot">·</span></template>
       <template v-if="example">from the example {{ example.title }}<span class="dot">·</span></template>
       <template v-else-if="origin">from <a :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><span class="dot">·</span></template>
-      <template v-if="scene?.title && scene.title !== (selection || scene.name)">class <code>{{ selection || scene.name }}</code><span class="dot">·</span></template>
+      <template v-if="scene && displayName(scene) !== (selection || scene.name)">class <code>{{ selection || scene.name }}</code><span class="dot">·</span></template>
       <span aria-live="polite">{{ draftNote }}</span>
     </span>
     <Share v-if="origin?.kind === 'gist' && !collection" :key="scene.id" :source="shareSource" :pinned="remote?.gist?.pinned"
@@ -715,7 +722,7 @@ addEventListener("popstate", onAddressChange);
         </span>
       </div>
       <Collection v-if="overview" :key="overview" :collection="collection" :scenes="collectionScenes" :others="looseScenes"
-                  @rename="scenes.renameCollection(overview, $event)" @open="openMember" @new="newMember"
+                  @rename="scenes.renameCollection(overview, $event)" @describe="scenes.describe(overview, $event)" @open="openMember" @new="newMember"
                   @add="scenes.moveTo($event, overview)" @import="importMembers" @move="scenes.reorder"
                   @remove="scenes.moveTo($event, null)" @delete="removeCollection" />
       <div v-else-if="picking" class="remote" :data-state="remote.state">
@@ -733,6 +740,7 @@ addEventListener("popstate", onAddressChange);
             <template v-if="remote.gist.owner">by @{{ remote.gist.owner }} · </template>
             {{ remote.gist.files.length }} Python files
           </p>
+          <Markdown v-if="remote.gist.readme" :text="remote.gist.readme" />
           <ul class="file-list">
             <li v-for="file in remote.gist.files" :key="file.name">
               <button type="button" @click="chooseGistFile(file.name)">
@@ -746,13 +754,9 @@ addEventListener("popstate", onAddressChange);
           </ul>
         </template>
       </div>
-      <CollectionNav v-if="remote?.state === 'ready' && remote.gist?.files.length > 1"
-                     :files="remote.gist.files" :current="origin.file" @select="chooseGistFile" />
-      <CollectionNav v-else-if="collection && !overview" :current="scene.id"
-                     :files="collectionScenes.map((s) => ({ name: s.id, label: displayName(s) }))" @select="openMember" />
-      <details v-if="remote?.doc?.instructions" :key="scene.id" class="instructions" open>
+      <details v-if="!picking && instructions" :key="scene.id" class="instructions" open>
         <summary>Instructions</summary>
-        <p tabindex="0">{{ remote.doc.instructions }}</p>
+        <Markdown :text="instructions" breaks tabindex="0" />
       </details>
       <div v-if="!picking && modified" class="draft-bar">
         <strong>{{ scenes.state.saved ? "Modified locally" : "Modified locally · not saved" }}</strong>

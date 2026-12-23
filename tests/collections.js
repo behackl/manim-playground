@@ -94,7 +94,7 @@ try {
   };
   await page.goto(`${url}/2%20gradients.py`);
   await checkFile(1);
-  const instructions = page.locator(".instructions p");
+  const instructions = page.locator(".instructions .markdown");
   await page.waitForFunction(() => window.start !== undefined);
   assert.ok(await button("Run").isDisabled());
   assert.ok(await page.locator(".status-line[data-state=loading]").isVisible());
@@ -107,7 +107,7 @@ try {
   await screenshot("loading");
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.evaluate(() => window.start());
-  assert.equal(await instructions.textContent(), '<img src="no.png"> is plain text.');
+  assert.equal((await instructions.textContent()).trim(), '<img src="no.png"> is plain text.');
   assert.equal(await instructions.locator("img").count(), 0);
   assert.match(await editor.textContent(), /#!\/usr\/bin\/env python/);
   await page.locator(".instructions summary").click();

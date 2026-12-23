@@ -26,22 +26,26 @@ function write(key, value) {
   localStorage.setItem(key, JSON.stringify(value)); // callers handle full storage
 }
 
-/** File names that keep the reading order and say what is in them: 2_follow_the_dot.py */
-export function collectionFiles(scenes) {
-  return scenes.map((scene, i) => {
+/**
+ * A gist's files. The scenes' names keep the reading order and say what is in
+ * them: 2_follow_the_dot.py. The description is README.md, which GitHub shows too.
+ */
+export function collectionFiles({ description }, scenes) {
+  const readme = description?.trim() ? [{ name: "README.md", content: description.trim() + "\n" }] : [];
+  return [...readme, ...scenes.map((scene, i) => {
     const slug = displayName(scene).normalize("NFC").replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 60);
     return { name: `${i + 1}_${slug || "scene"}.py`, content: scene.code };
-  });
+  })];
 }
 
 /** Why a collection can't be published as it is, or null. */
-export function publishProblem(scenes) {
+export function publishProblem(collection, scenes) {
   if (!scenes.length) return "Add a scene first.";
   if (scenes.length > MAX_SCENES) return `A gist from here can have at most ${MAX_SCENES} scenes.`;
   const empty = scenes.find((scene) => !scene.code.trim());
   if (empty) return `“${displayName(empty)}” is empty. Write some code or remove it from the collection.`;
-  const bytes = new TextEncoder().encode(JSON.stringify(collectionFiles(scenes))).length;
+  const bytes = new TextEncoder().encode(JSON.stringify(collectionFiles(collection, scenes))).length;
   if (bytes > MAX_BYTES) return `This collection is too large to publish (${Math.round(bytes / 1000)} kB of 480).`;
   return null;
 }
@@ -60,7 +64,7 @@ export function fingerprint(title, files) {
  * `asNew` leaves the gist it was published as alone.
  */
 export function beginPublishing(collection, scenes, { asNew = false } = {}) {
-  const files = collectionFiles(scenes);
+  const files = collectionFiles(collection, scenes);
   const known = asNew ? null : read(PUBLISHED)[collection.id];
   const ref = crypto.randomUUID();
   const publishing = Object.fromEntries(Object.entries(read(PUBLISHING)).filter(([, { at }]) => Date.now() - at < HOUR));

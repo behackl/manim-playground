@@ -218,3 +218,18 @@ test("a gist link opens its own draft, not the copy in a collection", () => {
   scenes.moveTo(copy.id, id);
   assert.notEqual(scenes.openGist(first, "original").id, copy.id);
 });
+
+test("a scene is named by its docstring until the user names it", async () => {
+  const { displayName } = await import("../app/src/scenes.js");
+  const scenes = useScenes(EXAMPLES);
+  const scene = scenes.add(`"""Two circles\n\nPress Run."""\n${code("A")}`);
+  assert.equal(displayName(scenes.current()), "Two circles");
+  scenes.update(`"""Three circles"""\n${code("A")}`);
+  assert.equal(displayName(scenes.current()), "Three circles");
+  scenes.rename("Mine");
+  assert.equal(displayName(scenes.current()), "Mine");
+  scenes.rename("");
+  scenes.update(code("A"));
+  assert.equal(displayName(scenes.current()), "A");
+  assert.equal(scene.name, "A");
+});

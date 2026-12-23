@@ -24,13 +24,23 @@ const { server } = createPublisher({
 });
 const service = await listen(server);
 
+// Roam's port forwards rewrite Origin along with Host. A real proxy doesn't, and
+// the service depends on it: restore what the browser sent.
+function restoreOrigin(proxy) {
+  proxy.on("proxyReq", (request, { headers }) => {
+    if (headers["x-forwarded-host"] && headers.origin === `http://${headers.host}`) {
+      request.setHeader("Origin", `${headers["x-forwarded-proto"]}://${headers["x-forwarded-host"]}`);
+    }
+  });
+}
+
 process.env.VITE_PUBLISH_URL = "/publish/";
 process.env.VITE_GITHUB_API = "/mock-github";
 const vite = await createServer({
   configFile: new URL("../vite.config.js", import.meta.url).pathname,
   server: {
     host: "127.0.0.1", port, strictPort: true, allowedHosts: [new URL(origin).hostname],
-    proxy: { "/publish": service, "/mock-github": mock },
+    proxy: { "/publish": { target: service, configure: restoreOrigin }, "/mock-github": mock },
   },
 });
 await vite.listen();

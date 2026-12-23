@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url";
 const TTL = 10 * 60_000;
 const MAX_BODY = 512 * 1024;
 const MAX_PENDING_BYTES = 64 * 1024 * 1024;
-const MAX_FILES = 100;
+const MAX_FILES = 101; // 100 scenes and a description
 // Submissions per address and TTL. A whole classroom can share one address.
 const MAX_PER_IP = 60;
 
@@ -43,8 +43,9 @@ export function parseSubmission(text) {
   } catch { throw bad("not JSON"); }
   if (data?.version !== 1) throw bad("version");
   const { ref, title, gist = null, previous = [], files } = data;
+  // Scenes, and README.md for the description.
   const isName = (name) => typeof name === "string" && name.length <= 120
-    && /^[\p{L}\p{N}_][\p{L}\p{N}_ .-]*\.py$/u.test(name);
+    && (name === "README.md" || /^[\p{L}\p{N}_][\p{L}\p{N}_ .-]*\.py$/u.test(name));
   if (typeof ref !== "string" || !/^[\w-]{16,64}$/.test(ref)) throw bad("reference");
   if (typeof title !== "string" || !title.trim() || title.length > 200 || /\p{Cc}/u.test(title)) throw bad("title");
   if (gist !== null && (typeof gist !== "string" || !/^[0-9a-f]{5,64}$/.test(gist))) throw bad("gist");
@@ -56,6 +57,7 @@ export function parseSubmission(text) {
   }
   const names = files.map((file) => file.name);
   if (new Set(names).size !== names.length) throw bad("two files with one name");
+  if (!names.some((name) => name.endsWith(".py"))) throw bad("no scenes");
   if (!Array.isArray(previous) || previous.length > MAX_FILES || !previous.every(isName)) throw bad("previous files");
   return { ref, title: title.trim(), gist, previous, files: files.map(({ name, content }) => ({ name, content })) };
 }
@@ -75,7 +77,7 @@ const STYLE = `
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--page); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
 main { width: min(100%, 460px); padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
 h1 { margin: 0 0 12px; font-size: 19px; line-height: 1.3; }
-p, ol, form { margin: 0 0 14px; } p:last-child { margin: 0; } ol { padding-left: 24px; max-height: 40vh; overflow: auto; }
+p, ul, form { margin: 0 0 14px; } p:last-child { margin: 0; } ul { padding-left: 24px; max-height: 40vh; overflow: auto; }
 .dim { color: var(--dim); font-size: 13px; }
 button { font: inherit; font-weight: 700; padding: 9px 16px; border: 0; border-radius: 7px; background: var(--run); color: #142a1f; cursor: pointer; }
 a { color: inherit; } :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }`;
@@ -165,11 +167,12 @@ export function createPublisher({
   // is what keeps a click elsewhere from publishing in their name.
   function confirm(request, response, id) {
     const { submission: { title, files, gist } } = find(request, id);
-    const count = files.length === 1 ? "1 scene" : `${files.length} scenes`;
+    const scenes = files.filter(({ name }) => name.endsWith(".py")).length;
+    const count = (scenes === 1 ? "1 scene" : `${scenes} scenes`) + (scenes < files.length ? " and a description" : "");
     send(response, 200, `${gist ? "Update" : "Publish"} “${title}”?`, `
       <p>${count}, ${gist ? `replacing the last version in <a href="${escape(gistUrl)}/${gist}">your gist</a>`
         : "as a new gist in your GitHub account"}:</p>
-      <ol>${files.map(({ name }) => `<li>${escape(name)}</li>`).join("")}</ol>
+      <ul>${files.map(({ name }) => `<li>${escape(name)}</li>`).join("")}</ul>
       <p class="dim">${gist ? "Everyone with the link will see the new version. GitHub keeps the old ones in the gist’s history."
         : "It is unlisted, but anyone with the link can read it. You can delete it on GitHub at any time."}</p>
       <form method="post"><button>Continue with GitHub</button></form>

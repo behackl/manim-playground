@@ -1,15 +1,24 @@
 <script setup>
 import { nextTick, ref } from "vue";
+import Markdown from "./Markdown.vue";
 import { displayName } from "./scenes.js";
 
-// A collection of the user's scenes, in the code panel: its name, its scenes in
-// reading order, and ways to add some. Opening one goes to the editor.
+// A collection of the user's scenes, in the code panel: its name and description,
+// its scenes in reading order, and ways to add some. Opening one goes to the editor.
 const props = defineProps({
   collection: { type: Object, required: true },
   scenes: { type: Array, required: true },
   others: { type: Array, required: true }, // the user's scenes in no collection
 });
-const emit = defineEmits(["rename", "open", "new", "add", "import", "move", "remove", "delete"]);
+const emit = defineEmits(["rename", "describe", "open", "new", "add", "import", "move", "remove", "delete"]);
+
+const describing = ref(false);
+const field = ref(null);
+async function describe() {
+  describing.value = true;
+  await nextTick();
+  field.value.focus();
+}
 
 const list = ref(null);
 const error = ref("");
@@ -50,6 +59,20 @@ function remove() {
       <input :value="collection.title" maxlength="100" @change="emit('rename', $event.target.value)"
              @keydown.enter="$event.target.blur()">
     </label>
+    <section class="description" aria-label="Description">
+      <label v-if="describing">Description
+        <textarea ref="field" :value="collection.description" rows="7" aria-describedby="description-help"
+                  placeholder="What is this collection about?" @input="emit('describe', $event.target.value)"></textarea>
+      </label>
+      <p v-if="describing" id="description-help" class="hint">
+        Markdown, with LaTeX formulas in <code>$…$</code> or <code>$$…$$</code>.
+      </p>
+      <Markdown v-if="collection.description.trim()" :text="collection.description" />
+      <button v-if="describing" type="button" @click="describing = false">Done</button>
+      <button v-else type="button" class="link" @click="describe">
+        {{ collection.description.trim() ? "Edit description" : "Add a description" }}
+      </button>
+    </section>
     <p v-if="!scenes.length" class="hint">
       A collection is a set of scenes in reading order. Add the first one below.
     </p>
@@ -93,6 +116,13 @@ function remove() {
 .title input { display: block; width: 100%; min-height: 38px; margin-top: 4px; padding: 5px 10px; font: inherit;
   font-size: 15px; border: 1px solid var(--line); border-radius: 7px; background: var(--editor); color: var(--text); }
 .file-list { margin-top: 14px; }
+.description { margin-top: 12px; }
+.description label { font-size: 12px; font-weight: 600; }
+.description textarea { display: block; width: 100%; margin-top: 4px; padding: 7px 10px; resize: vertical;
+  font: 12.5px/1.55 ui-monospace, monospace; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--editor); color: var(--text); }
+.description .hint { margin: 4px 0 10px; font-size: 12px; }
+.description button { margin-top: 8px; font-size: 12px; }
 .collection-view > p.hint { margin: 14px 0; }
 .file-list li { display: flex; gap: 6px; min-width: 0; }
 .file-list .open { flex: 1; min-width: 0; }
