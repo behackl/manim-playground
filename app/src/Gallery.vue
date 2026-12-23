@@ -10,8 +10,10 @@ defineProps({
   examples: { type: Array, required: true },
   scenes: { type: Array, required: true },
   current: { type: String, default: null },
+  collections: { type: Array, required: true },
+  collection: { type: String, default: null }, // the open one
 });
-const emit = defineEmits(["new", "example", "open", "remove", "source", "file"]);
+const emit = defineEmits(["new", "example", "open", "remove", "source", "file", "collection", "new-collection"]);
 
 const dialog = ref(null);
 const view = ref("main"); // "main" or "github"
@@ -148,6 +150,23 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
           </li>
         </ul>
         <p v-if="fileError" class="link-error" role="alert">{{ fileError }}</p>
+      </section>
+
+      <section aria-labelledby="collections-heading">
+        <h3 id="collections-heading">Your collections <span class="hint">scenes in order, to work through or share</span></h3>
+        <ul class="scene-list">
+          <li v-for="item in collections" :key="item.id" :class="{ current: item.id === collection }">
+            <button type="button" class="scene-open" :data-collection="item.id" @click="pick('collection', item.id)">
+              <strong>{{ item.title }}</strong>
+              <span class="hint">{{ item.order.length }} {{ item.order.length === 1 ? "scene" : "scenes" }}</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="scene-open new-collection" data-start="collection" @click="pick('new-collection')">
+              <strong>+ New collection</strong>
+            </button>
+          </li>
+        </ul>
       </section>
 
       <section v-if="scenes.length" aria-labelledby="yours-heading">

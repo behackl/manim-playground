@@ -4,7 +4,7 @@ import { EXAMPLES, STARTER, exampleById } from "./examples/index.js";
 import {
   chooseFile, fetchGist, fetchRepoFile, parseGhHash, parseGistHash, sourceLabel, sourcePath, sourceUrl,
 } from "./remote.js";
-import { displayName, useScenes } from "./scenes.js";
+import { KEY as SCENES_KEY, displayName, useScenes } from "./scenes.js";
 import { docstring } from "./docstring.js";
 import { sceneClasses, selectionError } from "./classes.js";
 import { sceneError } from "./traceback.js";
@@ -13,6 +13,7 @@ import { Stopped, startPython } from "./python.js";
 import { SIZE, createStage } from "./stage.js";
 import { encodeVideo, videoFormat } from "./video.js";
 import { setTheme, themeChoice } from "./theme.js";
+import Collection from "./Collection.vue";
 import CollectionNav from "./CollectionNav.vue";
 import Gallery from "./Gallery.vue";
 import Parameters from "./Parameters.vue";
@@ -84,6 +85,16 @@ function onEdit(text, fromParameter) {
   if (!scene.value.trusted) disableAutoRun();
   if (autoRun.value) scheduleRun();
 }
+// Another tab changed the scenes, maybe the code of the one open here.
+function onStorage(event) {
+  if (event.key !== SCENES_KEY || !event.newValue) return;
+  scenes.sync(event.newValue);
+  if (overview.value && !scenes.collection(overview.value)) show(scenes.current());
+  else if (scene.value && scene.value.code !== code.value) editor?.replace(scene.value.code);
+}
+addEventListener("storage", onStorage);
+onBeforeUnmount(() => removeEventListener("storage", onStorage));
+
 function clearPreview() {
   comparing.value = false;
   disableAutoRun();
@@ -94,11 +105,14 @@ function clearPreview() {
   if (playback.value.building) setStatus("building", "Finishing the previous scene…");
   else setStatus("ready", picking.value ? "Pick a scene" : "Ready · press Run");
 }
+function leaveRemote() {
+  if (!remote.value) return;
+  remote.value = null;
+  history.replaceState(null, "", import.meta.env.BASE_URL);
+}
 function show(opened, { interactive = false, fromLink = false } = {}) {
-  if (!fromLink && remote.value) {
-    remote.value = null;
-    history.replaceState(null, "", import.meta.env.BASE_URL);
-  }
+  if (!fromLink) leaveRemote();
+  overview.value = null;
   clearPreview();
   code.value = opened.code;
   const doc = remote.value?.doc;
@@ -126,6 +140,45 @@ function removeScene(id) {
   const wasCurrent = id === scenes.store.current;
   scenes.remove(id);
   if (!wasCurrent) return;
+  show(scenes.current() ?? scenes.add(STARTER));
+}
+
+// -- the user's collections ------------------------------------------------------------
+// Either the overview (Collection.vue) is open, or one of the scenes.
+const overview = ref(null); // the id of the collection whose overview is open
+const collection = computed(() => scenes.collection(overview.value ?? (remote.value ? null : scene.value?.collection)));
+const collectionScenes = computed(() => collection.value ? scenes.members(collection.value.id) : []);
+const looseScenes = computed(() => scenes.store.list.filter((s) => !s.collection));
+function openCollection(id) {
+  leaveRemote();
+  overview.value = id;
+  clearPreview();
+  openMenu.value = null;
+}
+function newCollection() {
+  openCollection(scenes.addCollection().id);
+}
+/** From the overview's list, or previous, next and jump; null is the overview. */
+function openMember(id) {
+  if (id) show(scenes.open(id));
+  else openCollection(collection.value.id);
+}
+function newMember() {
+  const { id } = collection.value;
+  const added = scenes.add(STARTER);
+  scenes.moveTo(added.id, id);
+  show(added);
+  editor.focus();
+}
+function importMembers(files) {
+  const { id } = collection.value;
+  for (const { name, text } of files) {
+    const title = docstring(text)?.title || name.replace(/\.py$/i, "");
+    scenes.moveTo(scenes.add(text, null, null, title).id, id);
+  }
+}
+function removeCollection() {
+  scenes.removeCollection(collection.value.id);
   show(scenes.current() ?? scenes.add(STARTER));
 }
 function restoreExample() {
@@ -198,7 +251,7 @@ const toggleMenu = (name) => { openMenu.value = openMenu.value === name ? null :
 const remote = ref(null); // { state: "loading" | "choose" | "ready" | "error", ... }
 // Keep the whole gist while navigating: one GitHub API request per visit.
 let gistCache = null;
-const picking = computed(() => !!remote.value && remote.value.state !== "ready");
+const picking = computed(() => !!overview.value || (!!remote.value && remote.value.state !== "ready"));
 const modified = computed(() => scene.value?.original != null && scene.value.original !== code.value);
 const firstRun = computed(() => remote.value?.state === "ready" && shownSource.value === null);
 const review = computed(() => firstRun.value || (!picking.value && scene.value?.trusted === false));
@@ -242,7 +295,7 @@ async function loadRemote() {
       const text = await fetchRepoFile(parsed);
       if (!remote.value) return; // the visitor opened a local scene instead
       const { scene: requested, ...source } = parsed;
-      const known = scenes.store.list.find((s) =>
+      const known = scenes.store.list.find((s) => !s.collection &&
         JSON.stringify(s.origin) === JSON.stringify(source) && s.code === text);
       const doc = docstring(text);
       const title = doc?.title || parsed.path.split("/").at(-1).replace(/\.py$/i, "");
@@ -519,7 +572,7 @@ onMounted(async () => {
   setStatus("ready", remote.value?.state === "choose"
     ? `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · pick a file`
     : `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · press Run`);
-  if (!remote.value && scene.value?.trusted !== false) run();
+  if (!picking.value && !remote.value && scene.value?.trusted !== false) run();
 });
 // The code to show doesn't wait for Python.
 if (importing) loadRemote();
@@ -571,7 +624,14 @@ addEventListener("popstate", onAddressChange);
       </div>
     </div>
   </header>
-  <div v-if="picking" class="scene-bar">
+  <div v-if="overview" class="scene-bar">
+    <h2 class="scene-name">{{ collection.title }}</h2>
+    <span class="scene-meta">
+      {{ collectionScenes.length }} {{ collectionScenes.length === 1 ? "scene" : "scenes" }}<span class="dot">·</span>
+      <span aria-live="polite">{{ draftNote }}</span>
+    </span>
+  </div>
+  <div v-else-if="picking" class="scene-bar">
     <h2 class="scene-name">{{ remote.state === "choose" ? "Choose a scene" : "Open from GitHub" }}</h2>
     <Share v-if="remote.gist" :source="{ kind: 'gist', id: remote.gist.id, revision: remote.gist.revision }"
            :pinned="remote.gist.pinned" :feedback="remote.gist.feedback" />
@@ -587,12 +647,13 @@ addEventListener("popstate", onAddressChange);
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" /></svg>
     </button>
     <span class="scene-meta">
+      <template v-if="collection">in {{ collection.title }}<span class="dot">·</span></template>
       <template v-if="example">from the example {{ example.title }}<span class="dot">·</span></template>
       <template v-else-if="origin">from <a :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><span class="dot">·</span></template>
       <template v-if="scene?.title && scene.title !== (selection || scene.name)">class <code>{{ selection || scene.name }}</code><span class="dot">·</span></template>
       <span aria-live="polite">{{ draftNote }}</span>
     </span>
-    <Share v-if="origin?.kind === 'gist'" :key="scene.id" :source="shareSource" :pinned="remote?.gist?.pinned"
+    <Share v-if="origin?.kind === 'gist' && !collection" :key="scene.id" :source="shareSource" :pinned="remote?.gist?.pinned"
            :modified="modified" :feedback="remote?.gist?.feedback" :renderer="!!stage" @download="downloadCode"
            :position="shownSource !== null && !playback?.live ? playback.position : null" />
     <div v-if="example" class="menu">
@@ -642,7 +703,11 @@ addEventListener("popstate", onAddressChange);
           Review the code before pressing Run. This Python can access the page.
         </span>
       </div>
-      <div v-if="picking" class="remote" :data-state="remote.state">
+      <Collection v-if="overview" :key="overview" :collection="collection" :scenes="collectionScenes" :others="looseScenes"
+                  @rename="scenes.renameCollection(overview, $event)" @open="openMember" @new="newMember"
+                  @add="scenes.moveTo($event, overview)" @import="importMembers" @move="scenes.reorder"
+                  @remove="scenes.moveTo($event, null)" @delete="removeCollection" />
+      <div v-else-if="picking" class="remote" :data-state="remote.state">
         <template v-if="remote.state === 'loading'">
           <Spinner :label="`Loading ${remote.label}…`" />
         </template>
@@ -672,6 +737,8 @@ addEventListener("popstate", onAddressChange);
       </div>
       <CollectionNav v-if="remote?.state === 'ready' && remote.gist?.files.length > 1"
                      :files="remote.gist.files" :current="origin.file" @select="chooseGistFile" />
+      <CollectionNav v-else-if="collection && !overview" :current="scene.id"
+                     :files="collectionScenes.map((s) => ({ name: s.id, label: displayName(s) }))" @select="openMember" />
       <details v-if="remote?.doc?.instructions" :key="scene.id" class="instructions" open>
         <summary>Instructions</summary>
         <p tabindex="0">{{ remote.doc.instructions }}</p>
@@ -696,7 +763,7 @@ addEventListener("popstate", onAddressChange);
       <Parameters v-if="!picking" :key="`params-${scene.id}`" :source="code" :revision="editRevision"
                   @highlight="editor.highlightParameter($event)" @jump="editor.goToParameter($event)"
                   @edit="(field, insert) => editor.parameter(field, insert)" />
-      <div id="editor" ref="editorEl" v-show="!remote || remote.state === 'ready'"></div>
+      <div id="editor" ref="editorEl" v-show="!picking"></div>
       <span class="sr-only" id="editor-tab">Tab completes or indents. Press Escape then Tab to leave the editor.</span>
       <div class="editor-foot">
         <span class="shortcut"><kbd>{{ runKey }}</kbd> run<span class="dot">·</span><kbd>{{ modKey }}O</kbd> open<span class="dot">·</span><kbd>{{ modKey }}⇧N</kbd> new<span class="dot">·</span><kbd>Esc</kbd> then <kbd>Tab</kbd> leave editor</span>
@@ -741,7 +808,7 @@ addEventListener("popstate", onAddressChange);
           </div>
         </div>
         <div v-else-if="shownSource === null && !spinner" class="stage-empty">
-          <span v-if="remote?.state === 'choose'">Pick a scene to see it here</span>
+          <span v-if="overview || remote?.state === 'choose'">Pick a scene to see it here</span>
           <span v-else-if="!picking && ready">Press Run to preview this scene</span>
           <span v-else-if="!picking && statusState === 'error'">Preview unavailable</span>
         </div>
@@ -784,7 +851,9 @@ addEventListener("popstate", onAddressChange);
       <pre id="log" v-show="log" tabindex="0" aria-label="Render error details">{{ log }}</pre>
     </section>
   </main>
-  <Gallery ref="gallery" :examples="EXAMPLES" :scenes="scenes.store.list" :current="scenes.store.current"
+  <Gallery ref="gallery" :examples="EXAMPLES" :scenes="looseScenes" :current="scenes.store.current"
+           :collections="scenes.store.collections" :collection="collection?.id"
+           @collection="openCollection" @new-collection="newCollection"
            @new="newScene" @example="openExample" @open="openScene" @remove="removeScene"
            @source="openSource" @file="openFile" />
 </template>

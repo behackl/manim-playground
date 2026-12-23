@@ -139,3 +139,82 @@ test("a title of the user's own, else the class name", async () => {
   const fromGist = scenes.add("class Circles(Scene): pass", null, { kind: "gist", id: "a", file: "circles.py" }, "circles");
   assert.equal(displayName(fromGist), "circles");
 });
+
+// -- collections -------------------------------------------------------------------------
+const code = (name) => `class ${name}(Scene): pass`;
+function withCollection(...names) {
+  const scenes = useScenes(EXAMPLES);
+  const { id } = scenes.addCollection("Lesson");
+  for (const name of names) scenes.moveTo(scenes.add(code(name)).id, id);
+  const order = (from = scenes) => from.members(id).map((s) => s.name);
+  return { scenes, id, order };
+}
+
+test("a collection keeps its scenes in order, across reloads", () => {
+  const { scenes, id, order } = withCollection("A", "B", "C");
+  assert.deepEqual(order(), ["A", "B", "C"]);
+  const [a, , c] = scenes.members(id);
+  scenes.reorder(c.id, -1);
+  scenes.reorder(a.id, -1); // already first
+  assert.deepEqual(order(), ["A", "C", "B"]);
+  scenes.renameCollection(id, "  Two   words ");
+  scenes.renameCollection(id, " ");
+  const reloaded = useScenes(EXAMPLES);
+  assert.deepEqual(order(reloaded), ["A", "C", "B"]);
+  assert.equal(reloaded.collection(id).title, "Two words");
+});
+
+test("scenes in a collection are never dropped for newer ones", () => {
+  const { scenes, order } = withCollection("A", "B");
+  for (let i = 0; i < 30; i++) {
+    scenes.add(code(`S${i}`));
+    scenes.update(`${code(`S${i}`)}\n`);
+  }
+  assert.deepEqual(order(), ["A", "B"]);
+  assert.equal(scenes.store.list.filter((s) => !s.collection).length, 20);
+});
+
+test("removing from a collection keeps the scene; deleting the collection doesn't", () => {
+  const { scenes, id, order } = withCollection("A", "B", "C");
+  const [a, b] = scenes.members(id);
+  scenes.moveTo(a.id, null);
+  scenes.remove(b.id);
+  assert.deepEqual(order(), ["C"]);
+  scenes.removeCollection(id);
+  assert.deepEqual(scenes.store.list.map((s) => s.name), ["A"]);
+  assert.equal(scenes.current().name, "A");
+});
+
+test("a damaged collection keeps every scene that is there", () => {
+  const { id } = withCollection("A", "B");
+  const saved = JSON.parse(storage.get("manim.playground.scenes.v1"));
+  saved.collections[0].order = ["gone", saved.collections[0].order[1]];
+  saved.list.push({ id: "x", code: code("X"), name: "X", edited: 1, collection: "unknown" });
+  storage.set("manim.playground.scenes.v1", JSON.stringify(saved));
+  const scenes = useScenes(EXAMPLES);
+  assert.deepEqual(scenes.members(id).map((s) => s.name), ["B", "A"]);
+  assert.equal(scenes.store.list.find((s) => s.id === "x").collection, undefined);
+});
+
+test("two tabs keep each other's changes", () => {
+  const { scenes: first, id, order } = withCollection("A", "B");
+  const second = useScenes(EXAMPLES);
+  second.open(second.members(id)[0].id);
+  second.update(code("Edited"));
+  first.sync(storage.get("manim.playground.scenes.v1"));
+  assert.deepEqual(order(first), ["Edited", "B"]);
+  // The scene open here stays when the other tab deletes it.
+  const open = first.current().id;
+  second.remove(open);
+  first.sync(storage.get("manim.playground.scenes.v1"));
+  assert.equal(first.current().id, open);
+  assert.deepEqual(order(first), ["Edited", "B"]);
+});
+
+test("a gist link opens its own draft, not the copy in a collection", () => {
+  const scenes = useScenes(EXAMPLES);
+  const { id } = scenes.addCollection();
+  const copy = scenes.openGist(first, "original");
+  scenes.moveTo(copy.id, id);
+  assert.notEqual(scenes.openGist(first, "original").id, copy.id);
+});

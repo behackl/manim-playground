@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from "vue";
 
+// `files` are { name, label? }: `name` identifies one, `label` is what people see.
 const props = defineProps({
   files: { type: Array, required: true },
   current: { type: String, required: true },
@@ -18,7 +19,7 @@ const index = computed(() => props.files.findIndex((file) => file.name === props
     </button>
     <select :value="current" aria-label="Jump to scene" @change="$emit('select', $event.target.value)">
       <option v-for="(file, i) in files" :key="file.name" :value="file.name">
-        {{ i + 1 }} of {{ files.length }} · {{ file.name }}
+        {{ i + 1 }} of {{ files.length }} · {{ file.label ?? file.name }}
       </option>
     </select>
     <button type="button" aria-label="Next" :disabled="index === files.length - 1" @click="$emit('select', files[index + 1].name)">

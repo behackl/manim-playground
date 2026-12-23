@@ -8,7 +8,11 @@ import { sceneClasses } from "./classes.js";
 // were never edited (`pristine`) go when another scene is opened or added:
 // they are one click away in the gallery anyway. Storage is
 // optional: missing, invalid or full storage never blocks the editor.
-const KEY = "manim.playground.scenes.v1";
+//
+// A collection is an ordered list of these scenes ({ id, title, order, edited });
+// a scene is in at most one (`scene.collection`). Scenes in a collection are
+// kept until the user removes them: LIMIT only counts the others.
+export const KEY = "manim.playground.scenes.v1";
 const OLD_KEY = "manim.playground.workbench.v1"; // drafts per example, before scenes
 const LIMIT = 20;
 
@@ -32,7 +36,7 @@ function read(examples) {
     if (saved && Array.isArray(saved.list)) {
       return {
         current: typeof saved.current === "string" ? saved.current : null,
-        list: saved.list.filter((s) => s && typeof s.id === "string" && typeof s.code === "string"),
+        ...validated(saved),
       };
     }
   } catch { /* start fresh */ }
@@ -48,10 +52,26 @@ function read(examples) {
           : null;
       })
       .filter(Boolean);
-    return { current: list[0]?.id ?? null, list };
+    return { current: list[0]?.id ?? null, list, collections: [] };
   } catch {
-    return { current: null, list: [] };
+    return { current: null, list: [], collections: [] };
   }
+}
+
+/** Saved scenes and collections that agree on which scene is where. */
+function validated(saved) {
+  const list = saved.list.filter((s) => s && typeof s.id === "string" && typeof s.code === "string");
+  const collections = (Array.isArray(saved.collections) ? saved.collections : [])
+    .filter((c) => c && typeof c.id === "string" && typeof c.title === "string" && Array.isArray(c.order));
+  for (const collection of collections) {
+    const members = list.filter((s) => s.collection === collection.id).map((s) => s.id);
+    const known = [...new Set(collection.order)].filter((id) => members.includes(id));
+    collection.order = [...known, ...members.filter((id) => !known.includes(id))];
+  }
+  for (const scene of list) {
+    if (scene.collection && !collections.some((c) => c.id === scene.collection)) delete scene.collection;
+  }
+  return { list, collections };
 }
 
 export function useScenes(examples) {
@@ -60,13 +80,30 @@ export function useScenes(examples) {
 
   function save() {
     store.list.sort((a, b) => b.edited - a.edited);
-    store.list.splice(LIMIT);
+    const loose = store.list.filter((s) => !s.collection).slice(LIMIT);
+    if (loose.length) store.list = store.list.filter((s) => !loose.includes(s));
     try {
       localStorage.setItem(KEY, JSON.stringify(store));
       state.saved = true;
     } catch {
       state.saved = false;
     }
+  }
+
+  // Another tab saved. Without taking over its changes, the next save here
+  // would undo them. The scene open in this tab stays, even if deleted there.
+  function sync(raw) {
+    let saved;
+    try {
+      saved = validated(JSON.parse(raw));
+    } catch { return; }
+    const own = current();
+    if (own && !saved.list.some((s) => s.id === own.id)) {
+      if (!saved.collections.some((c) => c.id === own.collection)) delete own.collection;
+      saved.list.unshift(own);
+    }
+    store.list = saved.list;
+    store.collections = validated(saved).collections;
   }
 
   function current() {
@@ -97,7 +134,7 @@ export function useScenes(examples) {
   // Match a gist by the file we imported, never by the text now in the editor.
   // Keep the text check even without a revision (and don't guess for old drafts).
   function openGist(origin, original, title) {
-    const known = store.list.find((s) => s.origin?.kind === "gist"
+    const known = store.list.find((s) => !s.collection && s.origin?.kind === "gist"
       && s.origin.id === origin.id && s.origin.file === origin.file
       && s.origin.revision === origin.revision && s.original === original);
     return known ? open(known.id) : add(original, null, origin, title || origin.file.replace(/\.py$/i, ""));
@@ -153,10 +190,81 @@ export function useScenes(examples) {
 
   function remove(id) {
     const index = store.list.findIndex((s) => s.id === id);
-    if (index >= 0) store.list.splice(index, 1);
+    if (index >= 0) {
+      leave(store.list[index]);
+      store.list.splice(index, 1);
+    }
     if (store.current === id) store.current = store.list[0]?.id ?? null;
     save();
   }
 
-  return { store, state, current, add, open, openGist, update, remove, trust, rename, select };
+  // -- collections --------------------------------------------------------------------
+  const collection = (id) => store.collections.find((c) => c.id === id) ?? null;
+  /** A collection's scenes, in reading order. */
+  const members = (id) => (collection(id)?.order ?? []).map((scene) => store.list.find((s) => s.id === scene));
+
+  function addCollection(title = "Untitled collection") {
+    const added = { id: newId(), title, order: [], edited: Date.now() };
+    store.collections.unshift(added);
+    save();
+    return collection(added.id);
+  }
+
+  function renameCollection(id, title) {
+    const target = collection(id);
+    const clean = title.trim().replace(/\s+/g, " ").slice(0, 100);
+    if (!target || !clean || clean === target.title) return;
+    target.title = clean;
+    target.edited = Date.now();
+    save();
+  }
+
+  function leave(scene) {
+    const from = collection(scene.collection);
+    if (from) {
+      from.order = from.order.filter((id) => id !== scene.id);
+      from.edited = Date.now();
+    }
+    delete scene.collection;
+  }
+
+  /** Puts a scene at the end of a collection, or back with the other scenes (null). */
+  function moveTo(id, target) {
+    const scene = store.list.find((s) => s.id === id);
+    const to = collection(target);
+    if (!scene || (target && !to) || scene.collection === (target ?? undefined)) return;
+    leave(scene);
+    scene.pristine = false;
+    if (to) {
+      scene.collection = to.id;
+      to.order.push(id);
+      to.edited = Date.now();
+    } else {
+      scene.edited = Date.now(); // the oldest scenes go first
+    }
+    save();
+  }
+
+  /** Moves a scene up (-1) or down (1) in its collection. */
+  function reorder(id, by) {
+    const target = collection(store.list.find((s) => s.id === id)?.collection);
+    const from = target?.order.indexOf(id);
+    if (!target || !(from + by in target.order)) return;
+    target.order.splice(from + by, 0, ...target.order.splice(from, 1));
+    target.edited = Date.now();
+    save();
+  }
+
+  /** Deletes a collection with its scenes. */
+  function removeCollection(id) {
+    store.list = store.list.filter((s) => s.collection !== id);
+    store.collections = store.collections.filter((c) => c.id !== id);
+    if (!current()) store.current = store.list[0]?.id ?? null;
+    save();
+  }
+
+  return {
+    store, state, current, add, open, openGist, update, remove, trust, rename, select, sync,
+    collection, members, addCollection, renameCollection, moveTo, reorder, removeCollection,
+  };
 }
