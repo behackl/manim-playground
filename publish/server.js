@@ -7,9 +7,13 @@
 //   POST {base}/confirm/{id}  to GitHub, to sign in and approve
 //   GET  {base}/callback      back from GitHub: create or update the gist,
 //                             revoke the token, on to the playground's page
+//   GET  {base}/privacy       the data protection statement
 //
 // Nothing is stored: a submission waits in memory until it is published, for
 // at most TTL. No request, code or token is ever logged. Needs only Node.
+//
+// PRIVACY below tells people all of this. Whoever changes what the service does
+// with their data has to change the statement and its date too.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
@@ -115,16 +119,51 @@ const STYLE = `
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--page); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
 main { width: min(100%, 460px); padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
 h1 { margin: 0 0 12px; font-size: 19px; line-height: 1.3; }
-p, ul, form { margin: 0 0 14px; } p:last-child { margin: 0; } ul { padding-left: 24px; max-height: 40vh; overflow: auto; }
+h2 { margin: 22px 0 6px; font-size: 16px; }
+p, ul, form { margin: 0 0 14px; } p:last-child { margin: 0; } ul { padding-left: 24px; } li { margin: 0 0 8px; }
+.files li { margin: 0; } .files { padding-left: 24px; max-height: 40vh; overflow: auto; }
 .dim { color: var(--dim); font-size: 13px; }
 button { font: inherit; font-weight: 700; padding: 9px 16px; border: 0; border-radius: 7px; background: var(--run); color: #142a1f; cursor: pointer; }
 a { color: inherit; } :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }`;
+
+/** What people should know before they publish: short, complete, and true. */
+const PRIVACY = ({ name, email, logDays }) => `
+  <p>This service saves a collection from the Manim Playground as a gist in your GitHub account.
+    It uses your data only for that and to protect itself, and forgets it soon afterwards.</p>
+  <h2>What it uses, and for how long</h2>
+  <ul>
+    <li><strong>Your collection</strong> (title, description, scene names and code): kept in memory until it is
+      sent to GitHub. If you don’t finish publishing, it is deleted after about ten minutes.</li>
+    <li><strong>Access to your GitHub account:</strong> GitHub gives this service a temporary key. It uses the key to
+      save this gist, then has GitHub cancel it. It never sees your password and doesn’t store who you are.</li>
+    <li><strong>Your IP address:</strong> kept in memory for about ten minutes, to limit how much one network can send.</li>
+    <li><strong>One cookie:</strong> makes sure that only your browser can continue your request. It expires after ten
+      minutes. There is no tracking and no statistics.</li>
+    <li><strong>Error log:</strong> if a request fails, the web server may note its time, your IP address and the
+      page you asked for. These notes are deleted after at most ${logDays} days.</li>
+  </ul>
+  <h2>Who else gets it</h2>
+  <p>Only GitHub, a company in the USA, because you ask to publish there. The gist is then stored in your account, under
+    <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy
+    statement</a>. Anyone with the link can read it, so leave out personal data you don’t want to share. You can change
+    or delete the gist on GitHub at any time.</p>
+  <h2>Your rights</h2>
+  <p>You can ask what data about you is processed here, have it corrected, deleted, restricted or handed to you, and
+    object to its use. Since almost nothing is kept, there is usually nothing left to look up. You can also complain to
+    a data protection authority, in Austria the <a href="https://www.dsb.gv.at/">Datenschutzbehörde</a>.</p>
+  <p>You don’t have to give any of this data, but publishing doesn’t work without it. The legal basis is doing what you
+    asked for (Art. 6(1)(b) GDPR), and for the IP address and error log the interest in keeping the service safe and
+    working (Art. 6(1)(f) GDPR).</p>
+  <h2>Who is responsible</h2>
+  <p>${escape(name)}, <a href="mailto:${escape(email)}">${escape(email)}</a></p>
+  <p class="dim">Last changed on 24 December 2026.</p>`;
 const STYLE_HASH = `'sha256-${sha256(STYLE).toString("base64")}'`;
 
 export function createPublisher({
   clientId, clientSecret, publicUrl, playgroundUrl,
   githubUrl = "https://github.com", githubApi = "https://api.github.com", gistUrl = "https://gist.github.com",
   authorizeUrl = `${githubUrl}/login/oauth/authorize`,
+  operator, // { name, email, logDays } for the data protection statement
   now = Date.now,
 }) {
   const site = new URL(publicUrl);
@@ -202,8 +241,9 @@ export function createPublisher({
     redirect(response, `${base}/confirm/${id}`, { "Set-Cookie": cookie(id, browser, TTL / 1000) });
   }
 
-  // GitHub doesn't ask again once someone has approved the app, so this page
-  // is what keeps a click elsewhere from publishing in their name.
+  // GitHub doesn't show what will be published, and doesn't ask again while it
+  // remembers an approval. So this page is what keeps a click elsewhere from
+  // publishing in someone's name.
   function confirm(request, response, id) {
     const { submission: { title, files, gist } } = find(request, id);
     const scenes = files.filter(({ name }) => name.endsWith(".py")).length;
@@ -211,12 +251,12 @@ export function createPublisher({
     send(response, 200, `${gist ? "Update" : "Publish"} “${title}”?`, `
       <p>${count}, ${gist ? `replacing the last version in <a href="${escape(gistUrl)}/${gist}">your gist</a>`
         : "as a new gist in your GitHub account"}:</p>
-      <ul>${files.map(({ name, title }) => `<li>${title ? `${escape(title)} <span class="dim">${escape(name)}</span>` : escape(name)}</li>`).join("")}</ul>
+      <ul class="files">${files.map(({ name, title }) => `<li>${title ? `${escape(title)} <span class="dim">${escape(name)}</span>` : escape(name)}</li>`).join("")}</ul>
       <p class="dim">${gist ? "Everyone with the link will see the new version. GitHub keeps the old ones in the gist’s history."
         : "It is unlisted, but anyone with the link can read it. You can delete it on GitHub at any time."}</p>
       <form method="post"><button>Continue with GitHub</button></form>
       <p class="dim">GitHub’s permission covers all your gists. This service only writes this one, then gives up
-        its access. It keeps no copy.</p>`);
+        its access. It keeps no copy. <a href="${base}/privacy" target="_blank">Data protection</a></p>`);
   }
 
   function authorize(request, response, id) {
@@ -282,7 +322,8 @@ export function createPublisher({
       const gist = await saved.json();
       redirect(response, new URL(`published/#${new URLSearchParams({ gist: gist.id, ref: submission.ref })}`, playground).href);
     } finally {
-      // Not needed any more. The approval stays, so the next update is quick.
+      // Not needed any more. With its last token GitHub seems to forget the
+      // approval too and asks again next time: a click for not keeping access.
       await fetch(`${githubApi}/applications/${clientId}/token`, {
         method: "DELETE",
         signal: AbortSignal.timeout(10_000),
@@ -313,6 +354,7 @@ export function createPublisher({
       else if (route === "GET /confirm") confirm(request, response, id);
       else if (route === "POST /confirm") authorize(request, response, id);
       else if (route === "GET /callback") await finish(request, response, url.searchParams);
+      else if (route === "GET /privacy") send(response, 200, "Data protection", PRIVACY(operator));
       else if (route === "GET /") redirect(response, playground.href);
       else throw new Problem("There is no such page.", 404);
     } catch (error) {
@@ -347,7 +389,8 @@ async function readBody(request) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { env } = process;
-  const missing = ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "PUBLIC_URL", "PLAYGROUND_URL"].filter((name) => !env[name]);
+  const missing = ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "PUBLIC_URL", "PLAYGROUND_URL",
+    "CONTACT_NAME", "CONTACT_EMAIL"].filter((name) => !env[name]);
   if (missing.length) {
     console.error(`error: set ${missing.join(", ")} (see README.md, "Publish service").`);
     process.exit(1);
@@ -362,6 +405,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET,
     publicUrl: env.PUBLIC_URL, playgroundUrl: env.PLAYGROUND_URL,
     githubUrl: env.GITHUB_URL, githubApi: env.GITHUB_API,
+    operator: { name: env.CONTACT_NAME, email: env.CONTACT_EMAIL, logDays: Number(env.LOG_DAYS || 60) },
   });
   const port = Number(env.PORT ?? 8787);
   server.listen(port, env.HOST ?? "127.0.0.1", () => console.log(

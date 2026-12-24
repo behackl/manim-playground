@@ -11,6 +11,7 @@ const props = defineProps({
   record: { type: Object, default: null }, // the last time it was published
 });
 const service = new URL(import.meta.env.VITE_PUBLISH_URL, location.href).href;
+const privacy = new URL("privacy", service.replace(/\/?$/, "/")).href;
 const dialog = ref(null);
 const form = ref(null);
 const payload = ref("");
@@ -77,6 +78,8 @@ async function copy(event) {
       <button v-if="record" type="button" class="link" :disabled="!!problem" @click="publish(true)">Publish as a new gist</button>
       <span role="status">{{ message }}</span>
     </div>
+    <p class="privacy">Your collection passes through our publishing service, which keeps no copy.
+      <a :href="privacy" target="_blank" rel="noopener">Data protection</a></p>
     <form ref="form" :action="service" method="post" enctype="multipart/form-data" target="_blank" rel="noopener" hidden>
       <input type="hidden" name="collection" :value="payload">
     </form>
@@ -96,6 +99,8 @@ label { font-weight: 600; min-width: 0; flex: 1; }
 input { display: block; width: 100%; padding: 6px; margin-top: 4px; background: var(--editor);
   font: 12px/1.6 ui-monospace, monospace; border: 1px solid var(--line); border-radius: 6px; }
 p { margin-top: 10px; color: var(--dim); }
+.privacy { margin-top: 14px; font-size: 12px; }
+.privacy a { color: var(--accent); text-decoration: underline; }
 .problem { color: var(--error-text); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; }
 </style>

@@ -23,7 +23,9 @@ const publicUrl = values.origin ? `${origin}/publish` : `http://localhost:${port
 const { server } = createPublisher({
   clientId: "mock-client", clientSecret: "mock-secret",
   publicUrl, playgroundUrl: `${origin}/manim/web/`,
-  githubUrl: `${mock}/mock-github`, githubApi: `${mock}/mock-github`, authorizeUrl: `${mockUrl}/login/oauth/authorize`,
+  githubUrl: `${mock}/mock-github`, githubApi: `${mock}/mock-github`,
+  operator: { name: "Nobody (development)", email: "nobody@example.org", logDays: 60 },
+  authorizeUrl: `${mockUrl}/login/oauth/authorize`,
 });
 const service = await listen(server, values.origin ? 0 : port + 1);
 

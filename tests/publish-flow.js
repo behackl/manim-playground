@@ -69,6 +69,11 @@ try {
   }
   await button("Publish").click();
   await shot(page, "publish-dialog");
+  const statement = context.waitForEvent("page");
+  await page.getByRole("link", { name: "Data protection" }).click();
+  await (await statement).getByRole("heading", { name: "Who is responsible" }).waitFor();
+  await (await statement).screenshot({ path: "test-results/collections/publish-privacy.png", fullPage: true });
+  await (await statement).close();
   let tab = await publish("Continue with GitHub");
   await shot(tab, "publish-confirm");
   await tab.getByRole("button", { name: "Continue with GitHub" }).click();
@@ -106,12 +111,13 @@ try {
   assert.equal(await reader.getByRole("combobox", { name: "Scene", exact: true }).inputValue(), "Follow");
   await shot(reader, "publish-reader-scene");
 
-  // Reorder and update: GitHub doesn't ask again, the link stays, no old files are left.
+  // Reorder and update: GitHub asks again, the link stays, no old files are left.
   await button('Move Follow "the" dot! up').click();
   await page.locator(".dot-changed").waitFor();
   await page.locator(".publish").click();
   tab = await publish("Publish changes");
   await tab.getByRole("button", { name: "Continue with GitHub" }).click();
+  await tab.getByRole("link", { name: "Approve as @mock-user" }).click();
   await tab.getByRole("heading", { name: "Updated: Intro to updaters" }).waitFor();
   assert.equal(await tab.getByLabel("Link to the collection").inputValue(), link);
   await tab.close();

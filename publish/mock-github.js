@@ -61,7 +61,7 @@ export function createMockGithub({ clientId = "mock-client", clientSecret = "moc
       const code = hex(10);
       state.codes.set(code, { user: state.user, challenge: query.get("code_challenge"), redirect: query.get("redirect_uri") });
       back.searchParams.set("code", code);
-      // Like GitHub: no question once the app is approved.
+      // Like GitHub: no question while an approval is remembered.
       if (state.approved.has(state.user)) return response.writeHead(302, { Location: back.href }).end();
       const link = (href, text) => `<p><a href="${href.replaceAll("&", "&amp;")}">${text}</a></p>`;
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -85,7 +85,11 @@ export function createMockGithub({ clientId = "mock-client", clientSecret = "moc
     if (route === `DELETE /applications/${clientId}/token`) {
       const basic = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`;
       if (request.headers.authorization !== basic) return json(401, {});
-      if (state.tokens.delete(JSON.parse(body).access_token)) state.revoked++;
+      const token = JSON.parse(body).access_token;
+      const owner = state.tokens.get(token);
+      if (state.tokens.delete(token)) state.revoked++;
+      // Observed on GitHub, not documented: the last token takes the approval along.
+      if (![...state.tokens.values()].includes(owner)) state.approved.delete(owner);
       return json(204, null);
     }
     if (route === "POST /gists") {

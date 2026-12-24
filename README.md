@@ -206,11 +206,22 @@ there), and:
    docker compose logs
    ```
 
+   `CONTACT_NAME` and `CONTACT_EMAIL` appear in the data protection statement at
+   `/privacy`, which the Publish dialog and the confirmation page link to. Read it: it
+   describes the service as it is, with the nginx settings below, and names the Austrian
+   authority. `LOG_DAYS` is how long your web server keeps its error log.
+
 4. Put the web server in front of it. The service limits submissions per address,
    which it takes from `X-Real-IP`, so the proxy must set that. GitHub's codes are in
    the callback's query, so keep requests out of the access log:
 
    ```nginx
+   server {
+     listen 80;
+     server_name manim-publish.behackl.dev;
+     access_log off;
+     return 301 https://$host$request_uri;
+   }
    server {
      listen 443 ssl;
      server_name manim-publish.behackl.dev;

@@ -10,6 +10,9 @@ services:
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?set it in .env}
       PUBLIC_URL: ${PUBLIC_URL:?set it in .env}
       PLAYGROUND_URL: ${PLAYGROUND_URL:?set it in .env}
+      CONTACT_NAME: ${CONTACT_NAME:?set it in .env}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:?set it in .env}
+      LOG_DAYS: ${LOG_DAYS:-60}
     # Only for the reverse proxy on this machine.
     ports: ["${LISTEN:-127.0.0.1:8787}:8787"]
     # It keeps submissions in memory and never writes to disk.

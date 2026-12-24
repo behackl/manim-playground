@@ -25,6 +25,7 @@ before(async () => {
   publisher = createPublisher({
     clientId: "mock-client", clientSecret: "mock-secret", publicUrl: url, playgroundUrl: PLAYGROUND,
     githubUrl: api, githubApi: api, now: () => clock,
+    operator: { name: "Ada <L>", email: "ada@example.org", logDays: 14 },
   });
   await new Promise((resolve) => publisher.server.listen(port, "127.0.0.1", resolve));
   console.error = (...args) => logged.push(args.join(" "));
@@ -127,6 +128,18 @@ test("the confirmation shows what would be published, as text", async () => {
   assert.doesNotMatch(html, /<b>/);
   assert.match(html, /2_zweite_Übung\.py/);
   assert.match(page.headers.get("content-security-policy"), /default-src 'none'.*form-action 'self' http:\/\/127\.0\.0\.1:\d+ https:\/\/play\.example;.*frame-ancestors 'none'/);
+});
+
+test("the data protection statement is there before and while publishing", async () => {
+  const statement = await get(`${url}/privacy`);
+  const html = await statement.text();
+  assert.equal(statement.status, 200);
+  assert.match(html, /Ada &#60;L&#62;, <a href="mailto:ada@example\.org">/);
+  assert.match(html, /at most 14 days/);
+  assert.equal(statement.headers.get("set-cookie"), null);
+  const submitted = await submit(submission());
+  const page = await get(new URL(submitted.headers.get("location"), url), { Cookie: submitted.headers.get("set-cookie").split(";")[0] });
+  assert.match(await page.text(), /href="\/publish\/privacy"/);
 });
 
 test("other sites can neither submit nor confirm", async () => {
