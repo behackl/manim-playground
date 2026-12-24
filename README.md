@@ -173,6 +173,11 @@ same; GitHub keeps the earlier versions. Files you added to the gist on GitHub
 stay. Deleting a collection here doesn't delete its gist. The button appears
 only in builds with a publish service (below).
 
+`collections/welcome/` is the source of the introduction to the playground: one file
+per scene, and the description. `pnpm dev:publish` shows it at `gist/#ca11ab1e`. To
+publish it, make a collection of the files with **Add .py files** and paste the
+description.
+
 ## Publish service
 
 `publish/server.js` is a small Node server without dependencies. GitHub gives

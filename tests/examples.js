@@ -1,5 +1,5 @@
 // Runs every example in Chrome with WebGPU and saves a screenshot of the
-// canvas after each run. Fails if a run logs an error.
+// canvas after each run. Fails if a run logs an error or shows nothing.
 //
 //   node tests/examples.js [--url URL] [--out DIR] [--thumbnails] [name ...]
 //
@@ -34,7 +34,10 @@ const browser = values.browser === "firefox"
     ? await webkit.launch({ headless: true })
     : await chromium.launch({
       executablePath: process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      args: ["--enable-unsafe-webgpu", "--enable-features=Vulkan"],
+      // Headless Chrome on Linux builds scenes but shows a black canvas, unless
+      // everything is drawn in software.
+      args: ["--enable-unsafe-webgpu", "--enable-features=Vulkan", ...process.platform === "linux"
+        ? ["--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader", "--use-vulkan=swiftshader"] : []],
       headless: true,
     });
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
@@ -44,6 +47,17 @@ page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 
 const idle = () => page.waitForFunction(
   () => document.getElementById("run")?.disabled === false, null, { timeout: 180_000 });
+
+/** Whether there is anything but black on the canvas, inside its frame. */
+const visible = (png) => page.evaluate(async (base64) => {
+  const image = new Image();
+  image.src = `data:image/png;base64,${base64}`;
+  await image.decode();
+  const [width, height] = [image.width - 40, image.height - 40];
+  const context = new OffscreenCanvas(width, height).getContext("2d");
+  context.drawImage(image, -20, -20);
+  return context.getImageData(0, 0, width, height).data.some((value, i) => i % 4 < 3 && value > 60);
+}, png.toString("base64"));
 
 // A 480×270 WebP of a PNG screenshot, scaled in the page.
 const toWebp = (png) => page.evaluate(async (base64) => {
@@ -109,6 +123,7 @@ for (const id of ids) {
   if (thumbnails) {
     webps[id] = Buffer.from(await toWebp(png), "base64");
   }
+  if (!await visible(png)) errors.push("The canvas is black.");
   const bad = log.trim() !== "" || errors.length > before;
   if (bad) failed++;
   console.log(`${bad ? "FAIL" : "ok  "} ${id} | ${status.slice(0, 90)}`);

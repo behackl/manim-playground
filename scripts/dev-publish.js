@@ -5,6 +5,7 @@
 // Each has an origin of its own (a port), as when deployed: browsers treat that
 // differently. With --origin, the one address people open instead of localhost,
 // the service is at /publish/ and the mock at /mock-github/, behind Vite's proxy.
+import { readFileSync, readdirSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { createServer } from "vite";
 import { createMockGithub } from "../publish/mock-github.js";
@@ -18,6 +19,13 @@ const listen = (server, at = 0) => new Promise((resolve) =>
 
 const github = createMockGithub({ base: "/mock-github" });
 const mock = await listen(github.server);
+// The introduction (collections/welcome/), to read it as a visitor would.
+const welcome = new URL("../collections/welcome/", import.meta.url);
+github.state.gists.set("ca11ab1e", {
+  id: "ca11ab1e", owner: "mock-user", public: false, description: "Welcome to the Manim Playground",
+  history: [{ version: "0".repeat(40), files: Object.fromEntries(readdirSync(welcome)
+    .filter((name) => /\.(py|md)$/.test(name)).map((name) => [name, readFileSync(new URL(name, welcome), "utf8")])) }],
+});
 const mockUrl = values.origin ? `${origin}/mock-github` : `${mock}/mock-github`;
 const publicUrl = values.origin ? `${origin}/publish` : `http://localhost:${port + 1}`;
 const { server } = createPublisher({
@@ -49,4 +57,4 @@ const vite = await createServer({
   },
 });
 await vite.listen();
-console.log(`playground: ${origin}/manim/web/  (publishing to a mock GitHub, gists last until this stops)`);
+console.log(`playground: ${origin}/manim/web/  (publishing to a mock GitHub, gists last until this stops)\nintroduction: ${origin}/manim/web/gist/#ca11ab1e`);
