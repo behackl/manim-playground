@@ -81,6 +81,7 @@ try {
   await tab.getByRole("heading", { name: "Published: Intro to updaters" }).waitFor();
   await shot(tab, "publish-done");
   assert.doesNotMatch(tab.url(), /ref=/);
+  await tab.getByText("Saved in the GitHub account @mock-user").waitFor();
   await tab.reload();
   await tab.getByRole("heading", { name: "Intro to updaters" }).waitFor();
   const link = await tab.getByLabel("Link to the collection").inputValue();
@@ -111,13 +112,12 @@ try {
   assert.equal(await reader.getByRole("combobox", { name: "Scene", exact: true }).inputValue(), "Follow");
   await shot(reader, "publish-reader-scene");
 
-  // Reorder and update: GitHub asks again, the link stays, no old files are left.
+  // Reorder and update: GitHub doesn't ask again, the link stays, no old files are left.
   await button('Move Follow "the" dot! up').click();
   await page.locator(".dot-changed").waitFor();
   await page.locator(".publish").click();
   tab = await publish("Publish changes");
   await tab.getByRole("button", { name: "Continue with GitHub" }).click();
-  await tab.getByRole("link", { name: "Approve as @mock-user" }).click();
   await tab.getByRole("heading", { name: "Updated: Intro to updaters" }).waitFor();
   assert.equal(await tab.getByLabel("Link to the collection").inputValue(), link);
   await tab.close();

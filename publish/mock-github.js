@@ -10,7 +10,7 @@ import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 
 export function createMockGithub({ clientId = "mock-client", clientSecret = "mock-secret", base = "" } = {}) {
-  const state = { user: "mock-user", approved: new Set(), codes: new Map(), tokens: new Map(), gists: new Map(), revoked: 0 };
+  const state = { user: "mock-user", approved: new Set(), codes: new Map(), tokens: new Map(), gists: new Map(), revoked: 0, expiring: true };
   const hex = (bytes) => randomBytes(bytes).toString("hex");
 
   function gistJson(gist) {
@@ -59,7 +59,8 @@ export function createMockGithub({ clientId = "mock-client", clientSecret = "moc
       const denied = new URL(back);
       denied.searchParams.set("error", "access_denied");
       const code = hex(10);
-      state.codes.set(code, { user: state.user, challenge: query.get("code_challenge"), redirect: query.get("redirect_uri") });
+      state.codes.set(code, { user: state.user, challenge: query.get("code_challenge"), redirect: query.get("redirect_uri"),
+        offline: query.get("scope").split(" ").includes("offline_access") });
       back.searchParams.set("code", code);
       // Like GitHub: no question while an approval is remembered.
       if (state.approved.has(state.user)) return response.writeHead(302, { Location: back.href }).end();
@@ -80,7 +81,8 @@ export function createMockGithub({ clientId = "mock-client", clientSecret = "moc
       const token = `gho_${hex(18)}`;
       state.tokens.set(token, code.user);
       state.approved.add(code.user);
-      return json(200, { access_token: token, scope: "gist", token_type: "bearer" });
+      return json(200, { access_token: token, scope: "gist", token_type: "bearer",
+        ...code.offline && state.expiring && { expires_in: 28800, refresh_token: `ghr_${hex(18)}`, refresh_token_expires_in: 15897600 } });
     }
     if (route === `DELETE /applications/${clientId}/token`) {
       const basic = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`;

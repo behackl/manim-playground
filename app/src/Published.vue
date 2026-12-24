@@ -33,6 +33,8 @@ async function copy(event) {
         <button type="submit" class="primary">Copy link</button>
       </form>
       <p role="status">{{ message }}</p>
+      <p v-if="record.owner">Saved in the GitHub account <strong>@{{ record.owner }}</strong>. Not yours?
+        <a :href="sourceUrl(source)" target="_blank" rel="noopener">Delete the gist</a>, then sign out of GitHub.</p>
       <p>Anyone with this link can open the collection. <a :href="link">See it as a reader</a>, or
         <a :href="sourceUrl(source)" target="_blank" rel="noopener">view the gist on GitHub</a>.</p>
       <p v-if="record.unsaved" role="alert">Browser storage is full or off, so the playground won’t remember this link. Copy it now.</p>

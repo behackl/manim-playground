@@ -6,7 +6,7 @@
 //   GET  {base}/confirm/{id}  "Publish … to your GitHub account?"
 //   POST {base}/confirm/{id}  to GitHub, to sign in and approve
 //   GET  {base}/callback      back from GitHub: create or update the gist,
-//                             revoke the token, on to the playground's page
+//                             forget the token, on to the playground's page
 //   GET  {base}/privacy       the data protection statement
 //
 // Nothing is stored: a submission waits in memory until it is published, for
@@ -134,8 +134,11 @@ const PRIVACY = ({ name, email, logDays }) => `
   <ul>
     <li><strong>Your collection</strong> (title, description, scene names and code): kept in memory until it is
       sent to GitHub. If you don’t finish publishing, it is deleted after about ten minutes.</li>
-    <li><strong>Access to your GitHub account:</strong> GitHub gives this service a temporary key. It uses the key to
-      save this gist, then has GitHub cancel it. It never sees your password and doesn’t store who you are.</li>
+    <li><strong>Access to your GitHub account:</strong> GitHub gives this service a key that expires after eight
+      hours. It uses the key once, to save this gist, and forgets it right away, along with the code for renewing it. It
+      never sees your password and doesn’t store who you are. GitHub remembers that you approved the service, so that it
+      needn’t ask every time. You can <a href="https://github.com/settings/applications">withdraw that on GitHub</a>
+      whenever you like.</li>
     <li><strong>Your IP address:</strong> kept in memory for about ten minutes, to limit how much one network can send.</li>
     <li><strong>One cookie:</strong> makes sure that only your browser can continue your request. It expires after ten
       minutes. There is no tracking and no statistics.</li>
@@ -242,8 +245,9 @@ export function createPublisher({
   }
 
   // GitHub doesn't show what will be published, and doesn't ask again while it
-  // remembers an approval. So this page is what keeps a click elsewhere from
-  // publishing in someone's name.
+  // remembers an approval. So this page is the only thing that keeps a click
+  // elsewhere from publishing in someone's name: other sites can't press its
+  // button (authorize), read its address, or show it in a frame (send).
   function confirm(request, response, id) {
     const { submission: { title, files, gist } } = find(request, id);
     const scenes = files.filter(({ name }) => name.endsWith(".py")).length;
@@ -255,7 +259,7 @@ export function createPublisher({
       <p class="dim">${gist ? "Everyone with the link will see the new version. GitHub keeps the old ones in the gist’s history."
         : "It is unlisted, but anyone with the link can read it. You can delete it on GitHub at any time."}</p>
       <form method="post"><button>Continue with GitHub</button></form>
-      <p class="dim">GitHub’s permission covers all your gists. This service only writes this one, then gives up
+      <p class="dim">GitHub’s permission covers all your gists. This service only writes this one, then forgets
         its access. It keeps no copy. <a href="${base}/privacy" target="_blank">Data protection</a></p>`);
   }
 
@@ -266,7 +270,7 @@ export function createPublisher({
     entry.verifier = secret() + secret();
     const url = new URL(authorizeUrl);
     url.search = new URLSearchParams({
-      client_id: clientId, redirect_uri: callback, scope: "gist", state: `${id}.${entry.state}`,
+      client_id: clientId, redirect_uri: callback, scope: "gist offline_access", state: `${id}.${entry.state}`,
       code_challenge: sha256(entry.verifier).toString("base64url"), code_challenge_method: "S256",
     });
     redirect(response, url.href);
@@ -299,7 +303,7 @@ export function createPublisher({
         client_id: clientId, client_secret: clientSecret, code: query.get("code"), redirect_uri: callback, code_verifier: verifier,
       }),
     }, again);
-    const { access_token: token } = await signIn.json().catch(() => ({}));
+    const { access_token: token, expires_in: expires } = await signIn.json().catch(() => ({}));
     if (!token) throw new Problem(`GitHub could not sign you in. ${again}`, 502);
     const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
     try {
@@ -320,11 +324,15 @@ export function createPublisher({
       }
       if (!saved.ok) throw new Problem(`GitHub refused the gist (HTTP ${saved.status}). ${again}`, 502);
       const gist = await saved.json();
-      redirect(response, new URL(`published/#${new URLSearchParams({ gist: gist.id, ref: submission.ref })}`, playground).href);
+      redirect(response, new URL(`published/#${new URLSearchParams({
+        gist: gist.id, ref: submission.ref, owner: gist.owner?.login ?? "",
+      })}`, playground).href);
     } finally {
-      // Not needed any more. With its last token GitHub seems to forget the
-      // approval too and asks again next time: a click for not keeping access.
-      await fetch(`${githubApi}/applications/${clientId}/token`, {
+      // Nobody has the token after this, and it expires within hours (that is what
+      // offline_access asks for; the refresh token isn't even read). Revoking it
+      // would make GitHub forget the approval too, and ask again every time. But
+      // never leave one behind that doesn't expire.
+      if (!(expires > 0 && expires <= 24 * 3600)) await fetch(`${githubApi}/applications/${clientId}/token`, {
         method: "DELETE",
         signal: AbortSignal.timeout(10_000),
         headers: {

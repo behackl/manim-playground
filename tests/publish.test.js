@@ -30,9 +30,7 @@ before(async () => {
   await new Promise((resolve) => publisher.server.listen(port, "127.0.0.1", resolve));
   console.error = (...args) => logged.push(args.join(" "));
 });
-after(async () => {
-  // The service revokes the last token after it has answered.
-  for (let i = 0; i < 100 && github.state.tokens.size; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+after(() => {
   console.error = consoleError;
   github.server.close();
   publisher.server.close();
@@ -79,6 +77,7 @@ const result = (response) => new URLSearchParams(new URL(response.headers.get("l
 test("publishes an unlisted gist, returns to the playground and keeps nothing", async () => {
   const revoked = github.state.revoked;
   const response = await publish(submission());
+  assert.doesNotMatch(response.headers.get("location"), /gho_|ghr_/);
   assert.equal(response.status, 303);
   assert.ok(response.headers.get("location").startsWith(`${PLAYGROUND}published/#`));
   assert.equal(result(response).get("ref"), REF);
@@ -88,10 +87,35 @@ test("publishes an unlisted gist, returns to the playground and keeps nothing", 
   assert.equal(gist.description, "Updaters <b>");
   assert.deepEqual(gist.history.at(-1).files, { "1_first.py": "a = 1", "2_zweite_Übung.py": "b" });
   assert.deepEqual(publisher.size(), { count: 0, bytes: 0 });
-  for (let i = 0; i < 50 && github.state.revoked === revoked; i++) await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(github.state.revoked, revoked + 1);
-  assert.equal(github.state.tokens.size, 0);
+  assert.equal(result(response).get("owner"), "mock-user");
+  assert.equal(github.state.revoked, revoked); // it expires; revoking would undo the approval
   assert.deepEqual(logged, []);
+});
+
+test("a token that would not expire is revoked", async () => {
+  github.state.expiring = false;
+  const { revoked } = github.state;
+  assert.equal((await publish(submission())).status, 303);
+  for (let i = 0; i < 100 && github.state.revoked === revoked; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  github.state.expiring = true;
+  assert.equal(github.state.revoked, revoked + 1);
+});
+
+test("with a remembered approval, only the confirmation page publishes", async () => {
+  await publish(submission());
+  assert.ok(github.state.approved.has("mock-user"));
+  const { size } = github.state.gists;
+  // What another site, or a shared scene on the playground's own origin, can do:
+  // submit, but neither read where the confirmation is nor confirm it.
+  const submitted = await submit(submission());
+  assert.equal(submitted.headers.get("access-control-allow-origin"), null);
+  const page = new URL(submitted.headers.get("location"), url);
+  const Cookie = submitted.headers.get("set-cookie").split(";")[0];
+  for (const origin of [new URL(PLAYGROUND).origin, "https://evil.example", "null"]) {
+    await problem(await fetch(page, { method: "POST", headers: { Cookie, Origin: origin } }), 403, /confirm on this page/);
+  }
+  await problem(await fetch(page, { method: "POST", headers: { Cookie } }), 403, /confirm on this page/);
+  assert.equal(github.state.gists.size, size);
 });
 
 test("an update replaces the last version's files and leaves the author's others", async () => {

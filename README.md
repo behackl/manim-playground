@@ -183,9 +183,11 @@ description.
 `publish/server.js` is a small Node server without dependencies. GitHub gives
 out tokens only against an app's secret, which a static page can't keep, so the
 playground submits a collection to the service in a new tab. The service asks for
-confirmation, sends the visitor to GitHub to sign in, saves the gist, revokes the
-token and returns to `/manim/web/published/`. Submissions wait in memory for
-at most ten minutes. It stores nothing and logs no requests, codes or tokens.
+confirmation, sends the visitor to GitHub to sign in, saves the gist, and returns to
+`/manim/web/published/`. It forgets the token right away, and the token expires after
+eight hours. It isn't revoked, because GitHub would then ask for approval every time.
+Submissions wait in memory for at most ten minutes. The service stores nothing and
+logs no requests, codes or tokens.
 
 To try it without a GitHub app, with a mock GitHub:
 

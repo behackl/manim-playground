@@ -9,7 +9,7 @@ and get one link that opens all your scenes, in order.
 - **The scenes are yours:** they are saved as a gist in your GitHub
   account. It is unlisted, but anyone with the link can read it.
 
-This collection was published exactly like that.
+This collection is shared in just this way.
 What will you show the world?
 """
 

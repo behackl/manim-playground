@@ -89,13 +89,14 @@ export function finishPublishing(hash) {
   if (!/^[0-9a-f]{5,64}$/.test(gist)) return null;
   const published = read(PUBLISHED);
   const publishing = read(PUBLISHING);
+  const owner = /^[\w-]{1,39}$/.test(params.get("owner")) ? params.get("owner") : null;
   const ref = params.get("ref");
   if (!Object.hasOwn(publishing, ref)) {
     // Reloading the page.
     return Object.values(published).find((record) => record.gist === gist) ?? null;
   }
   const { collection, title, files, print } = publishing[ref];
-  const record = { gist, title, files, print, at: Date.now(), updated: published[collection]?.gist === gist };
+  const record = { gist, owner, title, files, print, at: Date.now(), updated: published[collection]?.gist === gist };
   delete publishing[ref];
   try {
     write(PUBLISHED, { ...published, [collection]: record });
