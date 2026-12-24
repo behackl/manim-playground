@@ -16,7 +16,7 @@ import { pathToFileURL } from "node:url";
 
 const TTL = 10 * 60_000;
 const MAX_BODY = 512 * 1024;
-const MAX_PENDING_BYTES = 64 * 1024 * 1024;
+const MAX_PENDING_BYTES = 32 * 1024 * 1024;
 const MAX_FILES = 101; // 100 scenes and a description
 // Submissions per address and TTL. A whole classroom can share one address.
 const MAX_PER_IP = 60;
@@ -129,7 +129,7 @@ export function createPublisher({
 }) {
   const site = new URL(publicUrl);
   const base = site.pathname.replace(/\/$/, "");
-  const playground = new URL(playgroundUrl);
+  const playground = new URL(playgroundUrl.replace(/\/?$/, "/"));
   const callback = `${site.origin}${base}/callback`;
   const secure = site.protocol === "https:";
   const pending = new Map(); // id → { submission, bytes, browser, state?, verifier?, expires }
@@ -148,8 +148,9 @@ export function createPublisher({
   function send(response, status, title, body, headers = {}) {
     response.writeHead(status, {
       "Content-Type": "text/html; charset=utf-8",
-      // Chrome applies form-action to the redirect after a form too.
-      "Content-Security-Policy": `default-src 'none'; style-src ${STYLE_HASH}; form-action 'self' ${new URL(authorizeUrl).origin}; `
+      // Chrome applies form-action to every redirect after the form: to GitHub
+      // and, if that has nothing to ask, back here and on to the playground.
+      "Content-Security-Policy": `default-src 'none'; style-src ${STYLE_HASH}; form-action 'self' ${new URL(authorizeUrl).origin} ${playground.origin}; `
         + "base-uri 'none'; frame-ancestors 'none'",
       ...headers,
     });
@@ -301,6 +302,7 @@ export function createPublisher({
     for (const [name, value] of Object.entries({
       "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
     })) response.setHeader(name, value);
+    if (request.url === "/health") return response.end("ok\n"); // for the container, at any PUBLIC_URL
     try {
       const url = new URL(request.url, site.origin);
       if (base && !`${url.pathname}/`.startsWith(`${base}/`)) throw new Problem("There is no such page.", 404);
@@ -327,7 +329,7 @@ export function createPublisher({
   server.requestTimeout = 30_000;
   const timer = setInterval(expire, 60_000);
   timer.unref();
-  return { server, size: () => ({ count: pending.size, bytes: pendingBytes }) };
+  return { server, callback, size: () => ({ count: pending.size, bytes: pendingBytes }) };
 }
 
 async function readBody(request) {
@@ -350,11 +352,19 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error(`error: set ${missing.join(", ")} (see README.md, "Publish service").`);
     process.exit(1);
   }
-  const { server } = createPublisher({
+  for (const name of ["PUBLIC_URL", "PLAYGROUND_URL"]) {
+    if (!/^https?:$/.test(URL.parse(env[name])?.protocol)) {
+      console.error(`error: ${name} is not a web address: ${env[name]}`);
+      process.exit(1);
+    }
+  }
+  const { server, callback } = createPublisher({
     clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET,
     publicUrl: env.PUBLIC_URL, playgroundUrl: env.PLAYGROUND_URL,
     githubUrl: env.GITHUB_URL, githubApi: env.GITHUB_API,
   });
   const port = Number(env.PORT ?? 8787);
-  server.listen(port, env.HOST ?? "127.0.0.1", () => console.log(`publish service on port ${port} for ${env.PLAYGROUND_URL}`));
+  server.listen(port, env.HOST ?? "127.0.0.1", () => console.log(
+    `publish service on port ${port}\n  for the playground at ${env.PLAYGROUND_URL}\n  GitHub callback URL: ${callback}`));
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(0));
 }

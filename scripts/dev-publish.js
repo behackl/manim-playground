@@ -1,9 +1,10 @@
-// The playground with publishing, against a mock GitHub, on one address:
+// The playground with publishing, against a mock GitHub:
 //
 //   pnpm dev:publish [--port 5173] [--origin https://…]
 //
-// The publish service runs at /publish/ and the mock at /mock-github/, behind
-// Vite's proxy. --origin is the address people open, if it isn't localhost.
+// Each has an origin of its own (a port), as when deployed: browsers treat that
+// differently. With --origin, the one address people open instead of localhost,
+// the service is at /publish/ and the mock at /mock-github/, behind Vite's proxy.
 import { parseArgs } from "node:util";
 import { createServer } from "vite";
 import { createMockGithub } from "../publish/mock-github.js";
@@ -12,17 +13,19 @@ import { createPublisher } from "../publish/server.js";
 const { values } = parseArgs({ options: { port: { type: "string", default: "5173" }, origin: { type: "string" } } });
 const port = Number(values.port);
 const origin = values.origin ?? `http://localhost:${port}`;
-const listen = (server) => new Promise((resolve) =>
-  server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${server.address().port}`)));
+const listen = (server, at = 0) => new Promise((resolve) =>
+  server.listen(at, "127.0.0.1", () => resolve(`http://localhost:${server.address().port}`)));
 
 const github = createMockGithub({ base: "/mock-github" });
 const mock = await listen(github.server);
+const mockUrl = values.origin ? `${origin}/mock-github` : `${mock}/mock-github`;
+const publicUrl = values.origin ? `${origin}/publish` : `http://localhost:${port + 1}`;
 const { server } = createPublisher({
   clientId: "mock-client", clientSecret: "mock-secret",
-  publicUrl: `${origin}/publish`, playgroundUrl: `${origin}/manim/web/`,
-  githubUrl: `${mock}/mock-github`, githubApi: `${mock}/mock-github`, authorizeUrl: `${origin}/mock-github/login/oauth/authorize`,
+  publicUrl, playgroundUrl: `${origin}/manim/web/`,
+  githubUrl: `${mock}/mock-github`, githubApi: `${mock}/mock-github`, authorizeUrl: `${mockUrl}/login/oauth/authorize`,
 });
-const service = await listen(server);
+const service = await listen(server, values.origin ? 0 : port + 1);
 
 // Roam's port forwards rewrite Origin along with Host. A real proxy doesn't, and
 // the service depends on it: restore what the browser sent.
@@ -34,8 +37,8 @@ function restoreOrigin(proxy) {
   });
 }
 
-process.env.VITE_PUBLISH_URL = "/publish/";
-process.env.VITE_GITHUB_API = "/mock-github";
+process.env.VITE_PUBLISH_URL = publicUrl;
+process.env.VITE_GITHUB_API = mockUrl;
 const vite = await createServer({
   configFile: new URL("../vite.config.js", import.meta.url).pathname,
   server: {

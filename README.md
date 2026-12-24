@@ -182,39 +182,64 @@ confirmation, sends the visitor to GitHub to sign in, saves the gist, revokes th
 token and returns to `/manim/web/published/`. Submissions wait in memory for
 at most ten minutes. It stores nothing and logs no requests, codes or tokens.
 
-To try it without a GitHub app, with a mock GitHub on the same address:
+To try it without a GitHub app, with a mock GitHub:
 
 ```sh
 pnpm dev:publish
 ```
 
-To deploy it:
+To deploy it with Docker, copy `publish/` to the server (or clone this repository
+there), and:
 
-1. Register an [OAuth app](https://github.com/settings/applications/new) with the
-   callback URL `https://publish.manim.behackl.dev/callback`.
-2. Run one instance of `node publish/server.js` with these variables:
+1. Choose its address, e.g. `https://manim-publish.behackl.dev`. Give it a host name
+   of its own rather than a path beside the playground: scenes are other people's
+   code and can send requests to the playground's own origin.
+2. Register an [OAuth app](https://github.com/settings/applications/new). Its callback
+   URL is the address plus `/callback`. An app has one callback URL, so use a second
+   app for a service on another address.
+3. Fill in the settings and start it. The log shows the callback URL it expects.
 
-   | Variable | Example |
-   |---|---|
-   | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | from the OAuth app |
-   | `PUBLIC_URL` | `https://publish.manim.behackl.dev` |
-   | `PLAYGROUND_URL` | `https://behackl.dev/manim/web/` |
-   | `PORT`, `HOST` | `8787`, `127.0.0.1` (defaults) |
+   ```sh
+   cd publish
+   cp .env.example .env && chmod 600 .env   # then edit .env
+   docker compose up -d --build
+   docker compose logs
+   ```
 
-3. Proxy the subdomain to it. The service limits submissions per address, which it
-   takes from `X-Real-IP`, so the proxy must set it. Codes are in the callback's
-   query, so keep them out of the access log:
+4. Put the web server in front of it. The service limits submissions per address,
+   which it takes from `X-Real-IP`, so the proxy must set that. GitHub's codes are in
+   the callback's query, so keep requests out of the access log:
 
    ```nginx
-   location / {
-     proxy_pass http://127.0.0.1:8787;
-     proxy_set_header X-Real-IP $remote_addr;
-     client_max_body_size 600k;
+   server {
+     listen 443 ssl;
+     server_name manim-publish.behackl.dev;
+     ssl_certificate     /etc/letsencrypt/live/manim-publish.behackl.dev/fullchain.pem;
+     ssl_certificate_key /etc/letsencrypt/live/manim-publish.behackl.dev/privkey.pem;
      access_log off;
+     client_max_body_size 600k;
+     location / {
+       proxy_pass http://127.0.0.1:8787;
+       proxy_set_header X-Real-IP $remote_addr;
+     }
    }
    ```
 
-4. Build the playground with `VITE_PUBLISH_URL=https://publish.manim.behackl.dev/ pnpm deploy`.
+5. Tell the playground, in `.env.production.local` beside this file (or `.env.local`
+   for `pnpm dev`), and deploy it:
+
+   ```sh
+   VITE_PUBLISH_URL=https://manim-publish.behackl.dev/
+   ```
+
+To try the service before the live playground offers it, set
+`PLAYGROUND_URL=http://localhost:5173/manim/web/` in `publish/.env` and
+`VITE_PUBLISH_URL` in `.env.local`, then run `pnpm dev`. A service works with one
+playground at a time.
+
+To update, copy the new files and run `docker compose up -d --build` again. If the
+playground changed too, update the service first. A restart forgets submissions under
+way; their authors press Publish again.
 
 ## Collections from GitHub
 

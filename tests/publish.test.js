@@ -126,7 +126,7 @@ test("the confirmation shows what would be published, as text", async () => {
   assert.match(html, /Updaters &#60;b&#62;/);
   assert.doesNotMatch(html, /<b>/);
   assert.match(html, /2_zweite_Übung\.py/);
-  assert.match(page.headers.get("content-security-policy"), /default-src 'none'.*frame-ancestors 'none'/);
+  assert.match(page.headers.get("content-security-policy"), /default-src 'none'.*form-action 'self' http:\/\/127\.0\.0\.1:\d+ https:\/\/play\.example;.*frame-ancestors 'none'/);
 });
 
 test("other sites can neither submit nor confirm", async () => {

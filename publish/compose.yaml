@@ -1,0 +1,21 @@
+# Settings come from .env (copy .env.example). Then: docker compose up -d --build
+name: manim-publish
+services:
+  publish:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?set it in .env}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?set it in .env}
+      PUBLIC_URL: ${PUBLIC_URL:?set it in .env}
+      PLAYGROUND_URL: ${PLAYGROUND_URL:?set it in .env}
+    # Only for the reverse proxy on this machine.
+    ports: ["${LISTEN:-127.0.0.1:8787}:8787"]
+    # It keeps submissions in memory and never writes to disk.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 64
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "3" } }

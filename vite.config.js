@@ -69,6 +69,7 @@ function mathjaxBundle() {
 // and its data follows in the hash, so the server needs no routing rules.
 export default defineConfig({
   root: app,
+  envDir: import.meta.dirname, // .env files beside this one
   define: {
     "import.meta.env.MANIM_COLORS": JSON.stringify(manimColors()),
     "import.meta.env.PLAYGROUND_BUILD": JSON.stringify(revision(import.meta.dirname)),
