@@ -112,6 +112,13 @@ try {
       assert.ok(await page.getByRole("link", { name: "What works in the browser" }).isVisible());
     });
   }
+  // The page that says so is as long as its text, also in a low window.
+  await page.setViewportSize({ width: 1100, height: 500 });
+  await page.goto(`${base}limits/`);
+  const text = page.locator("main > :last-child");
+  await text.waitFor();
+  const [box, last] = [await page.locator("main").boundingBox(), await text.boundingBox()];
+  assert.ok(last.y + last.height <= box.y + box.height, "the text runs out of its box");
   assert.equal(failed, 0, `${failed} features are not as the limits page says`);
   console.log(`ok: ${Object.keys(WORKS).length} features work, ${Object.keys(FAILS).length} say why not`);
 } finally {

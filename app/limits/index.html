@@ -15,16 +15,8 @@
         || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     </script>
     <link rel="stylesheet" href="/src/style.css" />
-    <style>
-      body { height: auto; display: block; padding: 24px 12px 48px; }
-      main.markdown { display: block; width: min(100%, 680px); margin: 0 auto; padding: 26px 30px; font-size: 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-      main.markdown h1 { font-size: 22px; margin: 0 0 12px; }
-      main.markdown h2 { font-size: 17px; margin: 24px 0 8px; }
-      main.markdown li { margin: 5px 0; }
-      main.markdown p, main.markdown ul { margin-bottom: 12px; }
-    </style>
   </head>
-  <body>
+  <body class="text-page">
     <!-- tests/features.js renders what this page promises, and checks what it rules out. -->
     <main class="markdown">
       <h1>What works in the browser</h1>
