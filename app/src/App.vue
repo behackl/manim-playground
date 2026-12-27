@@ -74,7 +74,9 @@ const invalidSelection = computed(() => selectionError(candidates.value, selecti
 const example = computed(() => exampleById(scene.value?.example));
 const changedFromExample = computed(() => example.value && code.value !== example.value.source);
 const draftNote = computed(() => scenes.state.saved ? "Saved in this browser" : "Not saved: storage is full or off");
-const stale = computed(() => shownSource.value !== null && shownSource.value !== code.value);
+// Whether the preview shows something else than the code, or nothing yet.
+const outdated = computed(() => shownSource.value !== code.value);
+const stale = computed(() => shownSource.value !== null && outdated.value);
 const THEMES = { system: "System theme", light: "Light theme", dark: "Dark theme" };
 const NEXT_THEME = { system: "light", light: "dark", dark: "system" };
 const themeLabel = computed(() =>
@@ -111,7 +113,7 @@ function clearPreview() {
   if (!ready.value || restarting.value) return;
   log.value = "";
   if (playback.value.building) setStatus("building", "Finishing the previous scene…");
-  else setStatus("ready", picking.value ? "Pick a scene" : "Ready · press Run");
+  else setStatus("ready", picking.value ? "Pick a scene" : "Ready · press Render");
 }
 function leaveRemote() {
   if (!remote.value) return;
@@ -557,7 +559,7 @@ async function run({ interactive = false, unasked = false } = {}) {
   editor?.showError(null);
   if (scene.value?.trusted === false) scenes.trust(scene.value.id);
   log.value = "";
-  setStatus("building", "Building scene…", "Building scene.");
+  setStatus("building", "Rendering…", "Rendering.");
   const source = code.value;
   const built = await stage.value.run(source, {
     sceneName: selection.value, interactive, play: !(unasked && reducedMotion.matches), resume: shownSource.value !== null,
@@ -568,10 +570,10 @@ async function run({ interactive = false, unasked = false } = {}) {
     // A successful build without frames must not uncover the old canvas.
     shownSource.value = playback.value.canSeek || playback.value.live ? source : null;
     if (playback.value.live) await nextTick(() => canvas.value?.focus({ preventScroll: true }));
-    setStatus("ready", playback.value.info, `${built} built.`);
+    setStatus("ready", playback.value.info, `${built} rendered.`);
   } else if (statusState.value === "building" && !playback.value.building) {
     // The visitor edited or left this scene while Python was busy.
-    setStatus("ready", picking.value ? "Pick a scene" : "Ready · press Run");
+    setStatus("ready", picking.value ? "Pick a scene" : "Ready · press Render");
   }
 }
 /**
@@ -595,7 +597,7 @@ const spinner = computed(() => {
   if (!spinnerDelayed.value) return null;
   if (restarting.value) return "Restarting Python…";
   if (playback.value?.stalled) return "The scene is not answering…";
-  return "Building scene…";
+  return "Rendering…";
 });
 const canStop = computed(() => playback.value?.building || playback.value?.stalled);
 async function stop() {
@@ -686,7 +688,7 @@ onMounted(async () => {
   ready.value = true;
   setStatus("ready", remote.value?.state === "choose"
     ? `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · pick a file`
-    : `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · press Run`);
+    : `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · press Render`);
   if (!picking.value && !remote.value && scene.value?.trusted !== false) run({ unasked: true });
 });
 // The code to show doesn't wait for Python.
@@ -829,19 +831,21 @@ addEventListener("popstate", onAddressChange);
           </button>
         </div>
         <label v-if="!picking && !playback?.live" class="toggle auto-run"
-               :title="autoRunReady ? 'Runs again shortly after you change something' : 'Press Run once first'">
+               :title="autoRunReady ? 'Renders again shortly after you change something' : 'Press Render once first'">
           <input type="checkbox" v-model="autoRun" :disabled="!autoRunReady" @change="cancelRun">
-          Run on change
+          Render on change
         </label>
         <button v-if="canStop || restarting" id="stop" type="button" class="primary stop"
                 :disabled="restarting" @click="stop">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="play-icon" x="7" y="7" width="10" height="10" rx="1" /></svg>
           {{ restarting ? "Restarting…" : "Stop" }}
         </button>
-        <button v-else id="run" type="button" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter"
+        <button v-else id="run" type="button" :class="{ primary: outdated }"
+                :title="outdated ? 'Turn the code into an animation' : 'The preview is up to date. Render it again'" aria-keyshortcuts="Control+Enter Meta+Enter"
                 :aria-describedby="review ? 'source-note' : undefined" :disabled="busy || picking || !!invalidSelection" @click="run()">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="M8 5v14l11-7z" /></svg>
-          Run
+          <!-- A clapperboard: this makes the film. The triangle is for playing it. -->
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v9H4zM4 11 3.2 7.4 18.8 3.6l.8 3.5zM8.6 6.1l2.6 3.1M13.4 4.9l2.6 3.1" /></svg>
+          Render
         </button>
       </div>
       <div v-if="review" id="source-note" class="trust" role="note">
@@ -850,7 +854,7 @@ addEventListener("popstate", onAddressChange);
           {{ origin ? "From" : "Copied from" }}
           <a v-if="originUrl" :href="originUrl" :title="originLabel" target="_blank" rel="noopener">{{ originName }}</a><template
             v-else>{{ originName }}</template>.
-          Only run code from people you trust: it can access this page.
+          Only render scenes from people you trust: their code can access this page.
         </span>
       </div>
       <Collection v-if="overview" :key="overview" :collection="collection" :scenes="collectionScenes" :others="looseScenes"
@@ -913,14 +917,13 @@ addEventListener("popstate", onAddressChange);
       <div id="editor" ref="editorEl" v-show="!picking"></div>
       <span class="sr-only" id="editor-tab">Tab completes or indents. Press Escape then Tab to leave the editor.</span>
       <div class="editor-foot">
-        <span class="shortcut"><kbd>{{ runKey }}</kbd> run<span class="dot">·</span><kbd>{{ modKey }}O</kbd> open<span class="dot">·</span><kbd>{{ modKey }}⇧N</kbd> new<span class="dot">·</span><kbd>Esc</kbd> then <kbd>Tab</kbd> leave editor</span>
+        <span class="shortcut"><kbd>{{ runKey }}</kbd> render<span class="dot">·</span><kbd>{{ modKey }}O</kbd> open<span class="dot">·</span><kbd>{{ modKey }}⇧N</kbd> new<span class="dot">·</span><kbd>Esc</kbd> then <kbd>Tab</kbd> leave editor</span>
       </div>
     </section>
     <section class="panel scene" :class="{ empty: firstRun || picking }" aria-labelledby="preview-heading">
       <div class="panel-head">
         <div class="panel-label"><h2 id="preview-heading">Preview</h2></div>
         <div class="head-tools">
-          <span v-if="stale" id="stale">{{ statusState === "error" ? "Showing previous run" : "Code changed" }}</span>
           <button v-if="firstRun" type="button" @click="downloadCode">Download .py</button>
           <div v-else class="menu">
             <button id="download" type="button" aria-haspopup="menu" :aria-expanded="openMenu === 'download'"
@@ -943,6 +946,11 @@ addEventListener("popstate", onAddressChange);
         </div>
       </div>
       <div id="stage">
+        <p v-if="stale && (!autoRun || statusState === 'error') && !busy && !playback?.live" id="stale">
+          Showing the previous version
+          <button type="button" class="link" aria-label="Render the current version"
+                  :disabled="!!invalidSelection" @click="run()">Render</button>
+        </p>
         <Transition name="fade"><Spinner v-if="spinner" :label="spinner" /></Transition>
         <div v-if="firstRun && !spinner" class="first-run">
           <div>
@@ -950,13 +958,13 @@ addEventListener("popstate", onAddressChange);
             <p v-if="!ready && statusState === 'error'">
               Preview unavailable. You can still read, edit and download the Python file.
             </p>
-            <p v-else>Press <strong>Run</strong> in the code panel to build and play this scene in your browser.</p>
+            <p v-else>Press <strong>Render</strong> in the code panel to turn this code into an animation, right in your browser.</p>
             <button type="button" @click="editor.focus()">Review code</button>
           </div>
         </div>
         <div v-else-if="shownSource === null && !spinner" class="stage-empty">
           <span v-if="overview || remote?.state === 'choose'">Pick a scene to see it here</span>
-          <span v-else-if="!picking && ready">Press Run to preview this scene</span>
+          <span v-else-if="!picking && ready">Press Render to see this scene</span>
           <span v-else-if="!picking && statusState === 'error'">Preview unavailable</span>
         </div>
         <canvas id="canvas" ref="canvas" width="1280" height="720" aria-label="Rendered Manim scene"
@@ -983,8 +991,8 @@ addEventListener("popstate", onAddressChange);
             <input id="loop" type="checkbox" :checked="playback?.loop ?? true"
                    @change="playback.loop = $event.target.checked"> Loop
           </label>
-          <label class="toggle interactive" :title="stale ? 'Press Run first: the code changed'
-            : shownSource === null ? 'Press Run first' : 'Use the mouse and keyboard in the scene, if it reacts to them'">
+          <label class="toggle interactive" :title="stale ? 'Press Render first: the code changed'
+            : shownSource === null ? 'Press Render first' : 'Use the mouse and keyboard in the scene, if it reacts to them'">
             <input id="live" type="checkbox" :checked="playback?.live" :disabled="busy || stale || shownSource === null"
                    @change="toggleLive($event.target.checked)"> Interactive
           </label>

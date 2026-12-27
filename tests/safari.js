@@ -30,14 +30,14 @@ async function until(condition, ms = 180_000) {
   return false;
 }
 const idle = `document.getElementById("run")?.disabled === false
-  && !/Building|Loading/.test(document.getElementById("status").textContent)`;
+  && !/Rendering|Loading/.test(document.getElementById("status").textContent)`;
 
 let failed = 0;
 try {
   await call("POST", `/session/${sessionId}/window/rect`, { width: 1400, height: 900 });
   const started = Date.now();
   await call("POST", `/session/${sessionId}/url`, { url });
-  await until(`/built in/.test(document.getElementById("status")?.textContent ?? "")`);
+  await until(`/rendered in/.test(document.getElementById("status")?.textContent ?? "")`);
   console.log(`loaded in ${((Date.now() - started) / 1000).toFixed(1)} s`);
 
   await exec(`document.querySelector(".scene-switch").click(); return 1`);
@@ -51,7 +51,7 @@ try {
     await sleep(1200);
     const [status, log] = await exec(
       `return [document.getElementById("status").textContent, document.getElementById("log").textContent]`);
-    const bad = !ok || log.trim() !== "" || !/built in|interactive/.test(status);
+    const bad = !ok || log.trim() !== "" || !/rendered in|interactive/.test(status);
     if (bad) failed++;
     const error = log.trim() ? ` | ${log.trim().split("\n").at(-1).slice(0, 120)}` : "";
     console.log(`${bad ? "FAIL" : "ok  "} ${id} | ${status.slice(0, 80)}${error}`);

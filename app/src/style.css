@@ -56,7 +56,12 @@ button.icon { min-width: 34px; padding: 5px; }
 .menu-items .hint { color: var(--dim); font-size: 11px; }
 .panel-head .head-tools { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .panel-head .menu-items { left: auto; right: 0; min-width: 260px; }
-#stale { color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Over the picture, so that it is seen, and nothing moves while one types. */
+#stale { position: absolute; top: 10px; left: 50%; z-index: 2; transform: translateX(-50%); display: flex; gap: 10px;
+  padding: 5px 14px; border: 1px solid var(--line-strong); border-radius: 100px; background: var(--surface);
+  box-shadow: 0 4px 16px var(--shadow); color: var(--text); font-size: 12.5px; white-space: nowrap; }
+#stale .link { font-weight: 700; text-decoration: underline; }
+#run { font-weight: 710; }
 #download span { font-variant-numeric: tabular-nums; }
 @media (max-width: 860px) {
   .brand h1 { position: absolute; overflow: hidden; clip-path: inset(50%); width: 1px; height: 1px; }

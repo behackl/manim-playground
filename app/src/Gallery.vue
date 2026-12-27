@@ -268,7 +268,7 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
             <code>raw.githubusercontent.com/…</code>)</li>
         </ul>
         <p class="hint">
-          The code opens in the editor but runs only when you press Run: read it first, it runs with access to this
+          The code opens in the editor but runs only when you press Render: read it first, it runs with access to this
           page. GitHub allows 60 gist requests an hour from your network; files in repositories have no such limit.
         </p>
       </div>

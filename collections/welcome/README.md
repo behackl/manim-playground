@@ -8,4 +8,4 @@ $$
 
 Why is that true? Scene 3 shows it in a few seconds.
 
-*Pick a scene, read its instructions, and press **Run**. You can't break anything: your changes stay in your browser, and **Reset** brings back the original.*
+*Pick a scene, read its instructions, and press **Render**. You can't break anything: your changes stay in your browser, and **Reset** brings back the original.*

@@ -281,7 +281,7 @@ export async function createStage(canvas, python, { onError }) {
       }
       const seconds = ((performance.now() - started) / 1000).toFixed(2);
       scene = result.scene;
-      summary = ` · built in ${seconds} s`;
+      summary = ` · rendered in ${seconds} s`;
       size = `${(result.bytes / 1024).toFixed(0)} kB`;
       await exclusive(() => {
         packets = collected;
@@ -323,7 +323,7 @@ export async function createStage(canvas, python, { onError }) {
    * return a promise.
    */
   async function eachFrame(frame) {
-    if (!spans.length || state.building || live) throw new Error("Nothing to export: run a scene first.");
+    if (!spans.length || state.building || live) throw new Error("Nothing to export: render a scene first.");
     setPlaying(false);
     const count = Math.max(1, Math.ceil(state.timeline.duration * state.timeline.frame_rate - 1e-8));
     state.exporting = true;

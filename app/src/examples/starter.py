@@ -1,6 +1,6 @@
 from manim import *
 
-# Your scene. Edit it and press Run (Ctrl/⌘ + Enter),
+# Your scene. Edit it and press Render (Ctrl/⌘ + Enter),
 # or start from one of the examples.
 class MyScene(Scene):
     def construct(self):

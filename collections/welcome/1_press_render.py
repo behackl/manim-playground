@@ -1,19 +1,19 @@
-"""Press Run
+"""Press Render
 
 This is a Manim scene: a bit of Python that describes an animation.
-Press **Run** to build and play it.
+Press **Render** to turn it into a film.
 
 Then make it yours:
 
 - Change `BLUE` to `PINK`, or `Square()` to `Star()`.
-- Press **Run** again, or tick **Run on change**.
+- Press **Render** again, or tick **Render on change**.
 - Drag the timeline below the preview to look at any moment.
 """
 
 from manim import *
 
 
-class PressRun(Scene):
+class PressRender(Scene):
     def construct(self):
         shape = Square().scale(1.6).set_fill(BLUE, opacity=0.6).set_stroke(WHITE)
         circle = Circle().scale(1.7).set_fill(TEAL, opacity=0.6).set_stroke(WHITE)

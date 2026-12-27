@@ -1,6 +1,6 @@
 from manim import *
 
-# Run it, then switch on "interactive": drag the yellow dot,
+# Render it, then switch on "interactive": drag the yellow dot,
 # press c to change its color, r to reset.
 class Drag(Scene):
     def construct(self):

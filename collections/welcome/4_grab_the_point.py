@@ -3,7 +3,7 @@ r"""Grab the point
 Pick any point on a half circle and join it to both ends.
 What is the angle $\gamma$ at that point?
 
-1. Press **Run**.
+1. Press **Render**.
 2. Tick **Interactive** below the preview.
 3. Drag the yellow point along the circle.
 

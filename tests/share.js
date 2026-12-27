@@ -68,7 +68,7 @@ try {
   await reader.goto(link);
   await reader.locator(".scene-title h2", { hasText: "My circle" }).waitFor();
   assert.match(await editor(reader), /# hello from me/);
-  await reader.getByText("Only run code from people you trust").waitFor();
+  await reader.getByText("Only render scenes from people you trust").waitFor();
   await shot(reader, "share-reader");
   // Their edit is a draft of this link, also after a reload.
   await type(reader, "\n# my answer");
@@ -100,7 +100,7 @@ try {
   await student.waitForFunction(() => /copy of/.test(document.querySelector(".scene-meta").textContent));
   assert.equal(new URL(student.url()).pathname, new URL(base).pathname);
   assert.match(await editor(student), /# solved/);
-  await student.getByText("Only run code from people you trust").waitFor(); // still not theirs to trust
+  await student.getByText("Only render scenes from people you trust").waitFor(); // still not theirs to trust
   await shot(student, "copy-scene");
 
   // The whole collection, with that edit; the original gist can be updated from it.

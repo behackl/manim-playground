@@ -96,7 +96,7 @@ some Safari-only behaviour, so check Safari before deploying.
 The gallery's "Open from GitHub" takes the URLs people copy (gist pages, `github.com/…/blob/…`,
 raw URLs) and goes to these pages.
 
-Code from a link is shown but not run until you press Run: code in the
+Code from a link is shown but not run until you press Render: code in the
 playground can reach the page (`import js`). Gists come from GitHub's API,
 which allows 60 requests an hour per IP without a token; repository files come
 from `raw.githubusercontent.com`, which has no such limit.
@@ -110,12 +110,12 @@ current parameter is highlighted. **Escape** dismisses the hint. These lookups
 use Jedi in the Python worker and may be unavailable while a scene renders.
 
 Rerunning a scene keeps the current time and whether it was playing or paused.
-After the first run, enable **Run on change** to rerender after a pause in
+After the first time, enable **Render on change** to rerender after a pause in
 typing. This is off by default and switches off when you leave the scene,
 press Stop or enter interactive mode.
 
 If a file defines several scenes, use **Scene** above the editor to pick one,
-then press Run. The default is still the last scene. The picker looks for
+then press Render. The default is still the last scene. The picker looks for
 top-level classes whose bases end in `Scene` or inherit from a class it
 recognizes. It doesn't execute Python to find aliases or dynamic definitions.
 A shared file link can select a class, e.g. `gist/#<id>/demo.py?scene=Circles`.
@@ -124,14 +124,14 @@ A shared file link can select a class, e.g. `gist/#<id>/demo.py?scene=Circles`.
 
 Try **Graph with an updater** to change the damping of a wave, **3D surface**
 to adjust the material’s roughness, or **Many dots** to reshape the spiral.
-Turn on **Run on change** to see the result after releasing a slider.
+Turn on **Render on change** to see the result after releasing a slider.
 
 The controls edit Python assignments in the editor. Hover over a control
 or focus it to highlight the corresponding line. Click its label to select
 the assigned value in the editor.
 Undo, local drafts and downloads use that same source.
 **Share** has a link with the values as you set them. A shared file still needs a
-first Run.
+first Render.
 
 Add a comment to a single top-level assignment per variable. All controls
 accept an optional `label="…"` keyword. Otherwise `surface_color` becomes
@@ -172,7 +172,7 @@ above 2,000 the dialog warns that some chat apps cut them. **Publish with GitHub
 makes a short link that can be updated, as for collections below.
 
 **Make a copy** turns a scene or a whole collection you opened from a link into your
-own, with the changes you made. What you haven't run stays marked for review. If a
+own, with the changes you made. What you haven't rendered stays marked for review. If a
 copied collection was yours to begin with, for example on another computer, **Share →
 Update the original gist** publishes to the same link again; GitHub allows that only
 for your own gists.
@@ -295,7 +295,7 @@ rename them. For example:
 ```python
 """Which circle will be filled?
 
-Predict the result before pressing Run.
+Predict the result before pressing Render.
 Try changing the opacity on the left circle.
 """
 

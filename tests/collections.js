@@ -96,13 +96,13 @@ try {
   await checkFile(1);
   const instructions = page.locator(".instructions .markdown");
   await page.waitForFunction(() => window.start !== undefined);
-  assert.ok(await button("Run").isDisabled());
+  assert.ok(await button("Render").isDisabled());
   assert.ok(await page.locator(".status-line[data-state=loading]").isVisible());
   await button("Review code").focus();
   await page.keyboard.press("Enter");
   assert.ok(await editor.evaluate((el) => el === document.activeElement));
   await page.setViewportSize({ width: 375, height: 800 });
-  assert.ok(await button("Run").evaluate((el) => el.getBoundingClientRect().bottom < innerHeight));
+  assert.ok(await button("Render").evaluate((el) => el.getBoundingClientRect().bottom < innerHeight));
   assert.ok(await page.locator("#source-note").isVisible());
   await screenshot("loading");
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -161,7 +161,7 @@ try {
   assert.match(await editor.textContent(), /local edit/);
   assert.equal(await page.evaluate(() => window.runs), 0);
   await page.setViewportSize({ width: 375, height: 800 });
-  await button("Run").click();
+  await button("Render").click();
   await ready();
   assert.ok(await preview.isVisible());
   assert.ok(await page.locator("#source-note").isHidden());
@@ -176,7 +176,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 800 });
   await screenshot("rendered");
   await page.evaluate(() => { window.holdRun = true; });
-  await button("Run").click();
+  await button("Render").click();
   await select.selectOption(names[2]);
   await checkFile(2);
   assert.equal(await instructions.count(), 0);

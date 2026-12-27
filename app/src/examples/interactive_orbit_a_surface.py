@@ -1,6 +1,6 @@
 from manim import *
 
-# Run it, then switch on "interactive": drag to orbit,
+# Render it, then switch on "interactive": drag to orbit,
 # scroll to zoom, hold shift and move to pan.
 class Orbit(ThreeDScene):
     def construct(self):

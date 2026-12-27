@@ -22,10 +22,18 @@ try {
                                                { timeout: 90000 });
 
   await page.goto(base);
-  await status("built in");
+  await status("rendered in");
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+End");
+  assert.doesNotMatch(await page.locator("#run").getAttribute("class"), /primary/); // nothing to render
   await page.keyboard.type("\n# my edit\n");
+
+  // The old picture says so, and offers the new one.
+  await page.getByText("Showing the previous version").waitFor();
+  assert.match(await page.locator("#run").getAttribute("class"), /primary/);
+  await button("Render the current version").click();
+  await page.getByText("Showing the previous version").waitFor({ state: "detached" });
+  await page.locator("#run:enabled:not(.primary)").waitFor();
 
   // An empty collection, then a new scene, one of the user's, and files.
   await button("New").click();

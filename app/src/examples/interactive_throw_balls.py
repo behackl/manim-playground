@@ -1,7 +1,7 @@
 from manim import *
 from physics import World  # a small 2D engine: app/py/physics.py
 
-# Run it, then switch on "interactive": drag to throw a ball (it flies
+# Render it, then switch on "interactive": drag to throw a ball (it flies
 # the way and as fast as you drag), click to drop one, g to flip gravity,
 # r to clear.
 class Throw(Scene):

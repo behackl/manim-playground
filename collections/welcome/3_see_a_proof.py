@@ -4,7 +4,7 @@ Add the first odd numbers and you always get a square:
 
 $$1 + 3 + 5 + \dots + (2n - 1) = n^2$$
 
-Before you press **Run**: can you guess what the picture will be?
+Before you press **Render**: can you guess what the picture will be?
 
 *How many dots does each new corner add, and why is it always
 two more than the last one?*

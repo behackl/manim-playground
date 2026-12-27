@@ -118,13 +118,13 @@ try {
   await highlighted.waitFor({ state: "hidden" });
   assert.equal(await angle.inputValue(), "45");
   assert.deepEqual(await runs(), []);
-  await button("Run").click();
+  await button("Render").click();
   await idle();
   assert.deepEqual(await runs(), ["# moved\n" + edited]);
   await angle.press("ArrowRight");
   await page.waitForTimeout(650);
   assert.equal((await runs()).length, 1);
-  await page.getByLabel("Run on change").check();
+  await page.getByLabel("Render on change").check();
   await angle.scrollIntoViewIfNeeded();
   const box = await angle.boundingBox();
   await page.mouse.move(box.x + 10, box.y + box.height / 2);
@@ -143,7 +143,7 @@ try {
   await page.screenshot({ path: "test-results/parameters/phone.png" });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
   assert.deepEqual(errors, []);
-  console.log("Parameter edits, undo, download, review and Run on change passed.");
+  console.log("Parameter edits, undo, download, review and Render on change passed.");
 } finally {
   await browser.close();
 }

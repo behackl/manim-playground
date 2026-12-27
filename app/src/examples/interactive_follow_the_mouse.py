@@ -1,6 +1,6 @@
 from manim import *
 
-# Run it, then switch on "interactive" and move the mouse.
+# Render it, then switch on "interactive" and move the mouse.
 class Follow(Scene):
     def construct(self):
         n = 24

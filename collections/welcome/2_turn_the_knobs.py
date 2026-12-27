@@ -4,8 +4,8 @@ Can you build a square wave out of smooth ones? Add up sines:
 
 $$f(x) = \frac{4}{\pi} \sum_{k=1}^{n} \frac{\sin((2k-1)x)}{2k-1}$$
 
-Press **Run**, then move the slider for the **number of waves**.
-With **Run on change** ticked, the picture follows.
+Press **Render**, then move the slider for the **number of waves**.
+With **Render on change** ticked, the picture follows.
 
 *Look closely at the jumps: does the overshoot ever go away?*
 

@@ -46,7 +46,7 @@ class Last(Scene):
     };
   });
   const editor = page.locator(".cm-content");
-  const auto = page.getByLabel("Run on change");
+  const auto = page.getByLabel("Render on change");
   const replace = async (text) => {
     await editor.focus();
     await page.keyboard.press("ControlOrMeta+a");
@@ -194,7 +194,7 @@ class Last(Scene):
   await page.locator(".status-line[data-state=error]").waitFor();
   assert.match(await page.locator("#log").textContent(), /No Scene subclass/);
   assert.deepEqual(errors, []);
-  console.log("Editor help, playhead, Run on change, inline diff and class selection passed.");
+  console.log("Editor help, playhead, Render on change, inline diff and class selection passed.");
 } finally {
   await browser.close();
 }
