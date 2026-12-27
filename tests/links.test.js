@@ -19,8 +19,11 @@ test("a scene comes back from its link as it was", async () => {
 });
 
 test("links of ordinary scenes are short enough for chat apps", async () => {
-  const code = readFileSync(new URL("../app/src/examples/equations.py", import.meta.url), "utf8");
-  assert.ok((await scenePath({ code })).length < 1000);
+  const length = async (name) => (await scenePath({
+    code: readFileSync(new URL(`../app/src/examples/${name}.py`, import.meta.url), "utf8"),
+  })).length;
+  assert.ok(await length("graph_with_an_updater") < 800);
+  assert.ok(await length("sine_from_the_unit_circle") < 1500);
 });
 
 test("a cut off link says so", async () => {

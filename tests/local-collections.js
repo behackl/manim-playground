@@ -51,15 +51,15 @@ try {
   assert.equal(await existing.getByRole("group", { name: "Your scenes" }).count(), 0);
 
   // A copy of an example, which moves out again and is then deleted, with a change of mind.
-  await existing.selectOption({ label: "Equations" });
-  assert.equal((await titles()).at(-1), "Equations");
-  await button("More for Equations").click();
+  await existing.selectOption({ label: "Solving an equation" });
+  assert.equal((await titles()).at(-1), "Solving an equation");
+  await button("More for Solving an equation").click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   assert.equal((await titles()).length, 3);
   assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), "Undo");
   await page.keyboard.press("Enter");
-  assert.equal((await titles()).at(-1), "Equations");
-  await button("More for Equations").click();
+  assert.equal((await titles()).at(-1), "Solving an equation");
+  await button("More for Solving an equation").click();
   await screenshot("own-menu");
   await page.getByRole("menuitem", { name: "Move out" }).click();
   assert.equal((await titles()).length, 3);
