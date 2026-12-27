@@ -43,6 +43,16 @@ function loadMathJax() {
   mathJaxLoading ??= importMathJax().then(() => mark("MathJax loaded"));
   return mathJaxLoading;
 }
+// A font for code, only when a scene seems to need one: Code, or font="Monospace".
+let monospaceLoading = null;
+function loadMonospace() {
+  monospaceLoading ??= (async () => {
+    pyodide.FS.writeFile("/tmp/JetBrainsMono.ttf", await fetchBytes("fonts/JetBrainsMono.ttf"));
+    pyodide.runPython('browser_shims.add_font("/tmp/JetBrainsMono.ttf")');
+  })();
+  monospaceLoading.catch(() => { monospaceLoading = null; });
+  return monospaceLoading;
+}
 async function importMathJax() {
   // A bundle of its own (vite.config.js, mathjaxBundle): a chunk shared with
   // this worker would import the worker's file, which Safari then runs again.
@@ -155,6 +165,7 @@ const handlers = {
     live?.destroy();
     live = null;
     if (/Tex\b|Tex\(/.test(code)) await loadMathJax();
+    if (/\bCode\b|mono|courier|consolas|menlo/i.test(code)) await loadMonospace();
     pyodide.globals.set("_code", code);
     pyodide.globals.set("_scene_name", sceneName || "");
     pyodide.globals.set("_sink", (packet) => {

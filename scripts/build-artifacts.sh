@@ -3,7 +3,8 @@
 #   app/src/player/     the WASM player (manim's native crate, feature "web"),
 #                   bundled by Vite
 #   app/public/manim-src.zip   manim's Python source and browser helpers (app/py/)
-#   app/public/manim_text-*.whl, app/public/fonts/   the manim-text wheel and Inter
+#   app/public/manim_text-*.whl, app/public/fonts/   the manim-text wheel, Inter and
+#                   JetBrains Mono (for Code)
 #   app/public/wheels/  manim's pure-Python dependencies that Pyodide doesn't ship
 #                   (pinned in scripts/wheels.txt), so the page needn't ask PyPI
 #   app/public/artifacts.json  the wheels' file names, for the page
@@ -60,4 +61,7 @@ printf '{ "manimRevision": "%s", "wheel": "%s", "dependencies": [%s] }\n' \
 cp "$fonts/Inter-VariableFont_opsz,wght.ttf" "$out/fonts/Inter.ttf"
 cp "$fonts/Inter-Italic-VariableFont_opsz,wght.ttf" "$out/fonts/Inter-Italic.ttf"
 curl -fsSL https://raw.githubusercontent.com/rsms/inter/master/LICENSE.txt > "$out/fonts/Inter-LICENSE.txt"
+mono=https://raw.githubusercontent.com/JetBrains/JetBrainsMono/v2.304
+curl -fsSL "$mono/fonts/ttf/JetBrainsMono-Regular.ttf" > "$out/fonts/JetBrainsMono.ttf"
+curl -fsSL "$mono/OFL.txt" > "$out/fonts/JetBrainsMono-LICENSE.txt"
 echo "done: $out"
