@@ -56,6 +56,7 @@ pnpm test:python       # packet timing and checkpoints with desktop Manim
 pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm dev
 pnpm test:collections  # Chrome with WebGPU and a mock gist; needs pnpm dev
 pnpm test:local-collections  # one's own collections in Chrome; needs pnpm dev
+pnpm test:features     # Manim features the limits page promises or rules out; needs pnpm dev
 pnpm test:share        # links, copies and undo in Chrome; starts its own server
 pnpm test:publish      # publishing to a mock GitHub in Chrome; starts its own server
 pnpm test:editor       # rerenders and editing in Chrome; needs pnpm dev
@@ -90,6 +91,7 @@ some Safari-only behaviour, so check Safari before deploying.
 | `/manim/web/` | your scenes and the examples |
 | `/manim/web/gist/#{id}[/{file}]` | a GitHub gist; with several `.py` files, a list to pick from |
 | `/manim/web/scene/#1{data}z` | a scene whose code is in the link itself |
+| `/manim/web/limits/` | what works in the browser version, and what doesn't |
 | `/manim/web/published/` | the link, after publishing a scene or collection |
 | `/manim/web/gh/#{owner}/{repo}/{ref}/{path}` | a `.py` file in a public repository |
 

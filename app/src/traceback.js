@@ -41,3 +41,21 @@ export function sceneError(traceback) {
     frames,
   };
 }
+
+/**
+ * What a traceback says the browser version can't do, in words for people, or
+ * null for any other error. The messages come from the wgpu renderer (Manim) and
+ * from the stand-ins for missing modules (app/py/browser_shims.py).
+ */
+export function browserLimit(traceback) {
+  if (typeof traceback !== "string") return null;
+  const draw = traceback.match(/CapabilityError: The wgpu renderer (?:cannot|does not) draw (.+?)(?: yet)?\.?\s*$/);
+  if (draw) {
+    const what = { "color fields": "lines or areas whose color varies this way" }[draw[1]] ?? draw[1];
+    return `The browser version can’t draw ${what} yet.`;
+  }
+  const missing = traceback.match(/NotImplementedError: (.+) \([\w.]+\) is not available in the browser\s*$/);
+  if (missing) return `The browser version doesn’t have ${missing[1]}.`;
+  const module = traceback.match(/ModuleNotFoundError: (?:No module named|The module) '([\w.]+)'/);
+  return module ? `The browser version doesn’t have the Python package “${module[1]}”.` : null;
+}

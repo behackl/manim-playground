@@ -28,6 +28,13 @@ function close() {
 }
 defineExpose({ show, close });
 
+const limits = `${import.meta.env.BASE_URL}limits/`;
+const groups = computed(() => [
+  { id: "examples", title: "Examples", hint: "", examples: props.examples.filter((e) => !e.needs) },
+  { id: "prototypes", title: "Prototypes", hint: "new ideas that are not in Manim yet: they may change or go away",
+    examples: props.examples.filter((e) => e.needs) },
+]);
+
 // All of the user's scenes are kept: don't let a long list hide the examples.
 const FEW = 9;
 const all = ref(false);
@@ -224,10 +231,10 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
         </p>
       </section>
 
-      <section aria-labelledby="examples-heading">
-        <h3 id="examples-heading">Examples</h3>
+      <section v-for="group in groups" :key="group.id" :aria-labelledby="`${group.id}-heading`">
+        <h3 :id="`${group.id}-heading`">{{ group.title }} <span class="hint">{{ group.hint }}</span></h3>
         <ul class="cards">
-          <li v-for="example in examples" :key="example.id">
+          <li v-for="example in group.examples" :key="example.id">
             <button type="button" class="card" :data-example="example.id"
                     :data-interactive="example.interactive" :data-thumbnail-at="example.thumbnailAt"
                     @click="pick('example', example.id)">
@@ -237,10 +244,12 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
               </span>
               <strong>{{ example.title }}</strong>
               <span class="hint">{{ example.description }}</span>
+              <span v-if="example.needs" class="needs">{{ example.needs }}</span>
             </button>
           </li>
         </ul>
       </section>
+      <p class="limits-link"><a :href="limits" target="_blank">What works in the browser, and what doesn’t yet</a></p>
     </div>
 
     <div v-else class="gallery-body github-view">

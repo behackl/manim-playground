@@ -17,6 +17,7 @@
     "test:collections": "node tests/collections.js",
     "test:local-collections": "node tests/local-collections.js",
     "test:publish": "node tests/publish-flow.js",
+    "test:features": "node tests/features.js",
     "test:share": "node tests/share.js",
     "test:editor": "node tests/editor.js",
     "test:parameters": "node tests/parameters.js",

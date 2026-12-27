@@ -57,3 +57,15 @@ test("not about the scene", () => {
   assert.equal(sceneError("No Scene subclass found in the code."), null);
   assert.equal(sceneError(undefined), null);
 });
+
+test("what the browser version can't do is said in words", async () => {
+  const { browserLimit } = await import("../app/src/traceback.js");
+  const say = (line) => browserLimit(`Traceback (most recent call last):\n  File "x", line 1\n${line}\n`);
+  assert.equal(say("manim.renderer.protocol.CapabilityError: The wgpu renderer cannot draw images yet."), "The browser version can’t draw images yet.");
+  assert.match(say("manim.renderer.protocol.CapabilityError: The wgpu renderer does not draw density point clouds yet."), /can’t draw density point clouds yet/);
+  assert.equal(say("NotImplementedError: boolean operations such as Union and Difference (pathops.Path) is not available in the browser"),
+    "The browser version doesn’t have boolean operations such as Union and Difference.");
+  assert.match(say("ModuleNotFoundError: No module named 'pandas'"), /Python package “pandas”/);
+  assert.equal(say("NameError: name 'Circel' is not defined"), null);
+  assert.equal(browserLimit("Offline"), null);
+});

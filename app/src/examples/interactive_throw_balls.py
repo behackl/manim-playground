@@ -1,5 +1,6 @@
+# Prototype: `physics` is a small 2D engine that only the playground has.
 from manim import *
-from physics import World  # a small 2D engine: app/py/physics.py
+from physics import World
 
 # Render it, then switch on "interactive": drag to throw a ball (it flies
 # the way and as fast as you drag), click to drop one, g to flip gravity,

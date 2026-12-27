@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>What works in the browser · Manim Playground</title>
+    <link rel="icon" href="%BASE_URL%favicon.svg" type="image/svg+xml" />
+    <script>
+      // The theme before the first paint (src/theme.js keeps it in sync).
+      try {
+        const saved = localStorage.getItem("manim.playground.theme");
+        if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+      } catch {}
+      document.documentElement.dataset.colorScheme = document.documentElement.dataset.theme
+        || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    </script>
+    <link rel="stylesheet" href="/src/style.css" />
+    <style>
+      body { height: auto; display: block; padding: 24px 12px 48px; }
+      main.markdown { display: block; width: min(100%, 680px); margin: 0 auto; padding: 26px 30px; font-size: 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+      main.markdown h1 { font-size: 22px; margin: 0 0 12px; }
+      main.markdown h2 { font-size: 17px; margin: 24px 0 8px; }
+      main.markdown li { margin: 5px 0; }
+      main.markdown p, main.markdown ul { margin-bottom: 12px; }
+    </style>
+  </head>
+  <body>
+    <!-- tests/features.js renders what this page promises, and checks what it rules out. -->
+    <main class="markdown">
+      <h1>What works in the browser</h1>
+      <p>The <a href="%BASE_URL%">playground</a> runs Manim’s Python code in your browser and draws with a new,
+        experimental renderer. Most scenes work as they do on your computer: shapes, text, formulas, graphs, axes,
+        tables, code, 3D, updaters and nearly all animations.</p>
+
+      <h2>What doesn’t work yet</h2>
+      <ul>
+        <li><strong>Images:</strong> <code>ImageMobject</code>. SVG graphics work.</li>
+        <li><strong>Colors that vary in some ways:</strong> <code>StreamLines</code> unless you give it one
+          <code>color</code>, and surfaces with a <code>colorscale</code>. Ordinary gradients work.</li>
+        <li><strong>Boolean operations:</strong> <code>Union</code>, <code>Difference</code>,
+          <code>Intersection</code> and <code>Exclusion</code>. <code>Cutout</code> works.</li>
+        <li><strong><code>MarkupText</code>:</strong> use <code>Text</code>, with <code>t2c</code>, <code>t2w</code> or
+          <code>gradient</code> for parts of it.</li>
+        <li><strong>Sound and your own files:</strong> scenes can’t reach files on your computer.</li>
+      </ul>
+
+      <h2>What looks or behaves differently</h2>
+      <ul>
+        <li><strong>Fonts:</strong> there are two, Inter and JetBrains Mono (for code). Any other font becomes one of them.</li>
+        <li><strong>Formulas</strong> are set by MathJax instead of LaTeX. LaTeX packages and templates have no effect.</li>
+        <li><strong>Parts of a <code>Text</code>:</strong> <code>text[3]</code> counts spaces here, but not in Manim. And
+          looping over a <code>Text</code> gives its lines; use <code>text.chars</code> for the letters.</li>
+        <li><strong>Python packages:</strong> NumPy, SciPy, NetworkX and Pillow are there, others are not.</li>
+        <li><strong>Videos</strong> are 1280×720 at 30 frames per second.</li>
+      </ul>
+
+      <h2>Which Manim is this?</h2>
+      <p>A development version. Scenes you write here usually also run in the released Manim, but some features are
+        newer: materials such as <code>PbrMaterial</code> will come with a future release. Everything under
+        <strong>Prototypes</strong> in the scene list uses ideas that aren’t in Manim yet.</p>
+      <p>If a scene from elsewhere fails with <em>“Only values of type VMobject can be added”</em>: in new versions, cubes,
+        spheres and other solids go into a <code>Group</code> instead of a <code>VGroup</code>.</p>
+      <p>To run a scene on your computer, choose <strong>Download → Code</strong> and see
+        <a href="https://docs.manim.community/en/stable/installation.html">how to install Manim</a>.</p>
+      <p><a href="%BASE_URL%">Back to the playground</a></p>
+    </main>
+  </body>
+</html>

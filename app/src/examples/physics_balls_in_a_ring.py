@@ -1,5 +1,6 @@
+# Prototype: `physics` is a small 2D engine that only the playground has.
 from manim import *
-from physics import World  # a small 2D engine: app/py/physics.py
+from physics import World
 
 # Balls in a springy ring, simulated while the scene plays: every run is
 # different. Hard hits flash, bend the ring and heat it up; once one spot

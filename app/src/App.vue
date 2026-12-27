@@ -10,7 +10,7 @@ import { usePublished } from "./published.js";
 import { docstring } from "./docstring.js";
 import { parseSceneHash } from "./links.js";
 import { sceneClasses, selectionError } from "./classes.js";
-import { sceneError } from "./traceback.js";
+import { browserLimit, sceneError } from "./traceback.js";
 import { createEditor } from "./editor.js";
 import { Stopped, startPython } from "./python.js";
 import { SIZE, createStage } from "./stage.js";
@@ -38,6 +38,7 @@ const statusText = ref("Loading runtime…");
 const statusState = ref("loading"); // loading, building, ready, error
 const announcement = ref("");
 const log = ref("");
+const limited = ref(false); // the error is something the browser version can't do
 function setStatus(state, text, announce) {
   statusState.value = state;
   statusText.value = text;
@@ -46,6 +47,15 @@ function setStatus(state, text, announce) {
 function showError(message) {
   // An error in the scene's own code is marked at its line in the editor.
   const error = sceneError(message);
+  const limit = browserLimit(message);
+  limited.value = !!limit;
+  if (limit && error) error.message = limit;
+  if (limit && !error) {
+    setStatus("error", limit, limit);
+    log.value = message;
+    console.error(message);
+    return;
+  }
   const where = error ? ` · line ${error.line}: ${error.message}` : " · see details below";
   setStatus("error", `Render failed${where}`, `Render failed${error ? ` at line ${error.line}: ${error.message}` : ""}.`);
   log.value = message;
@@ -1004,6 +1014,8 @@ addEventListener("popstate", onAddressChange);
         <span class="lamp" aria-hidden="true"></span><span id="status" :title="statusState === 'ready' ? playback?.details : null">{{ statusText }}</span>
       </div>
       <div class="sr-only" role="status">{{ announcement }}</div>
+      <p v-if="log && limited" class="limits-note">This is a limit of the browser version.
+        <a :href="`${home}limits/`" target="_blank">What works in the browser</a></p>
       <pre id="log" v-show="log" tabindex="0" aria-label="Render error details">{{ log }}</pre>
     </section>
   </main>
