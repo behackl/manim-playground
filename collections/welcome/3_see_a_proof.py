@@ -35,11 +35,12 @@ class OddNumbers(Scene):
             step.move_to(total)
             self.play(
                 LaggedStart(*[GrowFromCenter(dot) for dot in dots], lag_ratio=0.1),
-                FadeTransform(total, step),
+                FadeOut(total, shift=UP * 0.5), FadeIn(step, shift=UP * 0.5),
                 run_time=0.9,
             )
             total = step
-        result = MathTex(rf"1 + 3 + \dots + {2 * n - 1} = {n}^2", font_size=60).move_to(total)
-        self.play(FadeTransform(total, result))
+        sum_ = " + ".join(["1", "3", "5"][:n]) if n < 4 else rf"1 + 3 + \dots + {2 * n - 1}"
+        result = MathTex(rf"{sum_} = {n}^2", font_size=60).move_to(total)
+        self.play(FadeOut(total, shift=UP * 0.5), FadeIn(result, shift=UP * 0.5))
         self.play(Create(SurroundingRectangle(result, color=YELLOW, buff=0.3)))
         self.wait()

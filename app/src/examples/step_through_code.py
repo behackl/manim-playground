@@ -22,24 +22,27 @@ class Euclid(Scene):
         ).to_edge(LEFT)
         a, b = first, second
 
-        def values():
-            return VGroup(*[
-                MathTex(name, "=", str(value), font_size=64).set_color_by_tex(name, color)
-                for name, value, color in (("a", a, YELLOW), ("b", b, TEAL))
-            ]).arrange(DOWN, aligned_edge=LEFT, buff=0.5).move_to(RIGHT * 4.2)
+        names = VGroup(MathTex("a =", color=YELLOW, font_size=64), MathTex("b =", color=TEAL, font_size=64))
+        names.arrange(DOWN, buff=0.6, aligned_edge=RIGHT).move_to(RIGHT * 3.6)
+
+        def number(value, row):
+            return Integer(value, font_size=64).next_to(names[row], RIGHT, buff=0.3)
 
         def mark(line):
             return SurroundingRectangle(code.code_lines[line], color=YELLOW, buff=0.09)
 
-        shown, marker = values(), mark(0)
+        shown_a, shown_b, marker = number(a, 0), number(b, 1), mark(0)
         self.play(FadeIn(code))
-        self.play(Create(marker), Write(shown))
+        self.play(Create(marker), FadeIn(names, shown_a, shown_b))
         self.play(Transform(marker, mark(1)), run_time=0.6)
         while b > 0:
             a, b = b, a % b
-            self.play(Transform(marker, mark(2)), Transform(shown, values()), run_time=0.8)
-            self.wait(0.3)
+            self.play(Transform(marker, mark(2)), run_time=0.4)
+            # The old b becomes a, and the remainder is the new b.
+            new_b = number(b, 1)
+            self.play(FadeOut(shown_a), shown_b.animate.move_to(number(a, 0)), FadeIn(new_b))
+            shown_a, shown_b = shown_b, new_b
             self.play(Transform(marker, mark(1)), run_time=0.6)
         self.play(Transform(marker, mark(3)), run_time=0.6)
-        self.play(Circumscribe(shown[0]))
+        self.play(Circumscribe(VGroup(names[0], shown_a)))
         self.wait()

@@ -20,8 +20,8 @@ class Tangent(Scene):
         ]
         VGroup(above, below).arrange(DOWN, buff=0.6)
         names = VGroup(
-            MathTex("f(x)", color=BLUE).next_to(above, LEFT),
-            MathTex("f'(x)", color=YELLOW).next_to(below, LEFT),
+            MathTex("f(x)", color=BLUE).next_to(above.x_axis, LEFT),
+            MathTex("f'(x)", color=YELLOW).next_to(below.x_axis, LEFT),
         )
         x = ValueTracker(-2.2)
 

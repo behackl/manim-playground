@@ -24,6 +24,14 @@ class Area(Scene):
             return axes.get_riemann_rectangles(
                 curve, x_range=[0, 4], dx=dx, color=[TEAL, YELLOW], stroke_width=2 * dx)
 
+        def split(bars, finer):
+            """Every bar as two halves, where the finer bars will be."""
+            return VGroup(*[
+                bar.copy().stretch_to_fit_height(bars[k // 2].height, about_edge=DOWN)
+                .set_fill(bars[k // 2].get_fill_color())
+                for k, bar in enumerate(finer)
+            ])
+
         def label(dx):
             total = sum(f(x) * dx for x in np.arange(0, 4, dx))
             return MathTex(rf"\Delta x = {dx:g} \qquad \text{{sum}} = {total:.3f}").to_edge(UP)
@@ -33,5 +41,11 @@ class Area(Scene):
         self.play(FadeIn(bars, lag_ratio=0.2), Write(text))
         for k in range(1, steps + 1):
             self.wait(0.4)
-            self.play(Transform(bars, rectangles(0.5**k)), Transform(text, label(0.5**k)))
+            finer, new_text = rectangles(0.5**k), label(0.5**k)
+            halves = split(bars, finer)
+            self.remove(bars)
+            self.add(halves)
+            self.play(ReplacementTransform(halves, finer),
+                      FadeOut(text, shift=UP * 0.3), FadeIn(new_text, shift=UP * 0.3))
+            bars, text = finer, new_text
         self.wait()

@@ -16,7 +16,7 @@ class UnitCircle(Scene):
         angle = ValueTracker(0)
         axes = Axes(
             x_range=[0, turns * TAU, PI], y_range=[-1, 1], x_length=8, y_length=3.6, tips=False
-        ).to_edge(RIGHT, buff=0.6)
+        ).to_edge(RIGHT, buff=0.9)
         circle = Circle(radius=1.8, color=BLUE).to_edge(LEFT, buff=0.6)
         circle.match_y(axes.x_axis)
         curve = axes.plot(np.sin, color=YELLOW)
@@ -31,7 +31,9 @@ class UnitCircle(Scene):
         height = always_redraw(lambda: DashedLine(on_circle(), on_curve(), stroke_width=2, color=GRAY))
         dots = always_redraw(lambda: VGroup(Dot(on_circle()), Dot(on_curve(), color=YELLOW)))
         labels = VGroup(*[
-            MathTex(rf"{k if k > 1 else ''}\pi", font_size=32).next_to(axes.c2p(k * PI, 0), DR, buff=0.12)
+            # On the side where the curve is not.
+            MathTex(rf"{k if k > 1 else ''}\pi", font_size=36)
+            .next_to(axes.c2p(k * PI, 0), UR if k % 2 else DR, buff=0.12)
             for k in range(1, 2 * turns + 1)
         ])
 

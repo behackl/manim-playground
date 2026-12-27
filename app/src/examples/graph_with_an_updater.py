@@ -13,7 +13,7 @@ class Wave(Scene):
             return np.sin(x + t.get_value()) * np.exp(-damping * x * x)
 
         graph = always_redraw(lambda: axes.plot(
-            wave, color=interpolate_color(BLUE, PINK, (np.sin(t.get_value()) + 1) / 2)))
+            wave, x_range=[-6, 5.7], color=interpolate_color(BLUE, PINK, (np.sin(t.get_value()) + 1) / 2)))
         dot = always_redraw(lambda: Dot(axes.c2p(sample_x, wave(sample_x)), color=YELLOW))
         self.play(Create(axes), run_time=1)
         self.add(graph, dot)

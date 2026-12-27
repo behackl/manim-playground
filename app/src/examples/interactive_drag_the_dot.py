@@ -4,7 +4,7 @@ from manim import *
 # press c to change its color, r to reset.
 class Drag(Scene):
     def construct(self):
-        self.dot = Dot(color=YELLOW, radius=0.18)
+        self.dot = Dot(color=YELLOW, radius=0.18).set_z_index(1)
         plane = NumberPlane(background_line_style={"stroke_opacity": 0.4})
         line = always_redraw(lambda: Line(ORIGIN, self.dot.get_center(), color=BLUE))
         circle = always_redraw(lambda: Circle(

@@ -17,6 +17,8 @@ m22 = 1  # @slider(-2, 2, step=0.5, label="Second column, y")
 class LinearMap(Scene):
     def construct(self):
         matrix = [[m11, m12], [m21, m22]]
+        determinant = m11 * m22 - m12 * m21
+        flipped = r"\text{ (mirrored)}" if determinant < 0 else ""
         still = NumberPlane(
             x_range=[-8, 8], y_range=[-5, 5],
             background_line_style={"stroke_color": GRAY, "stroke_opacity": 0.3}, axis_config={"stroke_color": GRAY})
@@ -26,7 +28,7 @@ class LinearMap(Scene):
         label = VGroup(
             DecimalMatrix(matrix, element_to_mobject_config={"num_decimal_places": 1}).scale(0.7)
             .set_column_colors(GREEN, RED),
-            MathTex(rf"\text{{area}} \times {abs(m11 * m22 - m12 * m21):g}", color=YELLOW, font_size=36),
+            MathTex(rf"\text{{area}} \times {abs(determinant):g}" + flipped, color=YELLOW, font_size=36),
         ).arrange(DOWN).to_corner(UL)
         label.add_background_rectangle(opacity=0.85, buff=0.2)
 

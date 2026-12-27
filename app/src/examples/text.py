@@ -13,6 +13,6 @@ class Hello(Scene):
         counter = Text("0", font_size=96).to_edge(DOWN)
         self.add(counter)
         for n in range(1, 16):
-            self.play(Transform(counter, Text(str(n * n), font_size=96).to_edge(DOWN)),
-                      run_time=0.12)
+            counter.become(Text(str(n * n), font_size=96).to_edge(DOWN))
+            self.wait(0.15)
         self.wait()

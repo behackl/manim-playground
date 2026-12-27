@@ -15,7 +15,7 @@ twists = 3  # @slider(0, 6)
 
 class Metal(ThreeDScene):
     def construct(self):
-        self.set_camera_orientation(phi=60 * DEGREES, theta=-45 * DEGREES)
+        self.set_camera_orientation(phi=60 * DEGREES, theta=-165 * DEGREES)
 
         def point(u, v):
             tube = 0.85 + 0.18 * np.cos(4 * v + twists * u)

@@ -28,11 +28,11 @@ class BreadthFirst(Scene):
 
         seen, front, distance = {start}, [start], 0
         while front:
-            self.play(
-                *[graph[v].animate.set_fill(colors[distance], family=False) for v in front],
-                Transform(steps, Text(f"Steps: {distance}", font_size=40).to_corner(UR)),
-                run_time=0.8,
-            )
+            self.remove(steps)
+            steps = Text(f"Steps: {distance}", font_size=40).to_corner(UR)
+            self.add(steps)
+            self.play(*[graph[v].animate.set_fill(colors[distance], family=False) for v in front],
+                      run_time=0.8)
             found = {}
             for v in front:
                 for edge in edges:
