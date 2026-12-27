@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, ref } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import Markdown from "./Markdown.vue";
 import { displayName } from "./scenes.js";
 
@@ -9,8 +9,16 @@ const props = defineProps({
   collection: { type: Object, required: true },
   scenes: { type: Array, required: true },
   others: { type: Array, required: true }, // the user's scenes in no collection
+  examples: { type: Array, required: true },
+  fresh: Boolean, // just made
+  removed: { type: Object, default: null }, // the scene just deleted, to undo it
 });
-const emit = defineEmits(["rename", "describe", "open", "new", "add", "import", "move", "remove", "delete"]);
+const emit = defineEmits(["rename", "describe", "open", "new", "add", "import", "move", "remove", "delete-scene", "restore", "delete"]);
+
+const name = ref(null);
+onMounted(() => {
+  if (props.fresh) name.value.select();
+});
 
 const describing = ref(false);
 const field = ref(null);
@@ -31,6 +39,41 @@ async function move(id, by) {
   const row = list.value.querySelector(`[data-scene="${id}"]`);
   const pressed = row.querySelector(by < 0 ? ".up" : ".down");
   (pressed.disabled ? row.querySelector(by < 0 ? ".down" : ".up") : pressed).focus();
+}
+
+// The rest of what one can do with a scene, in words.
+const menu = ref(null); // a scene's id
+function closeMenu(event) {
+  if (!menu.value || (event.type === "click" && event.target.closest(".menu"))) return;
+  if (event.type === "keydown") {
+    if (event.key !== "Escape") return;
+    list.value.querySelector(`[data-scene="${menu.value}"] .menu > button`).focus();
+  }
+  menu.value = null;
+}
+document.addEventListener("click", closeMenu);
+document.addEventListener("keydown", closeMenu);
+onBeforeUnmount(() => {
+  document.removeEventListener("click", closeMenu);
+  document.removeEventListener("keydown", closeMenu);
+});
+
+// The row and its buttons go: focus what comes next.
+const newScene = ref(null);
+const undo = ref(null);
+async function take(event, id) {
+  const place = props.scenes.findIndex((scene) => scene.id === id);
+  menu.value = null;
+  emit(event, id);
+  await nextTick();
+  const rows = list.value?.querySelectorAll(".open") ?? [];
+  (undo.value ?? rows[Math.min(place, rows.length - 1)] ?? newScene.value).focus();
+}
+async function restore() {
+  const { id } = props.removed.scene;
+  emit("restore");
+  await nextTick();
+  list.value.querySelector(`[data-scene="${id}"] .open`)?.focus();
 }
 function add(event) {
   emit("add", event.target.value);
@@ -56,7 +99,7 @@ function remove() {
 <template>
   <div class="remote collection-view">
     <label class="title">Collection name
-      <input :value="collection.title" maxlength="100" @change="emit('rename', $event.target.value)"
+      <input ref="name" :value="collection.title" maxlength="100" @change="emit('rename', $event.target.value)"
              @keydown.enter="$event.target.blur()">
     </label>
     <section class="description" aria-label="Description">
@@ -90,17 +133,34 @@ function remove() {
                 :aria-label="`Move ${displayName(scene)} down`" @click="move(scene.id, 1)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </button>
-        <button type="button" class="icon" title="Move back to your scenes"
-                :aria-label="`Move ${displayName(scene)} back to your scenes`" @click="emit('remove', scene.id)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-        </button>
+        <div class="menu">
+          <button type="button" class="icon" :aria-label="`More for ${displayName(scene)}`" title="Move out or delete"
+                  aria-haspopup="menu" :aria-expanded="menu === scene.id" @click="menu = menu === scene.id ? null : scene.id">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
+          </button>
+          <div v-if="menu === scene.id" class="menu-items" role="menu">
+            <button type="button" role="menuitem" @click="take('remove', scene.id)">
+              <span>Move out</span><span class="hint">back to your scenes</span>
+            </button>
+            <button type="button" role="menuitem" @click="take('delete-scene', scene.id)">Delete</button>
+          </div>
+        </div>
       </li>
     </ol>
+    <p v-if="removed" class="undo" role="status">
+      Deleted “{{ displayName(removed.scene) }}”.
+      <button ref="undo" type="button" class="link" @click="restore">Undo</button>
+    </p>
     <div class="add">
-      <button type="button" @click="emit('new')">New scene</button>
-      <select v-if="others.length" aria-label="Add one of your scenes" @change="add">
-        <option value="">Add one of your scenes…</option>
-        <option v-for="scene in others" :key="scene.id" :value="scene.id">{{ displayName(scene) }}</option>
+      <button ref="newScene" type="button" @click="emit('new')">New scene</button>
+      <select aria-label="Add a scene you have, or an example" @change="add">
+        <option value="">Add existing…</option>
+        <optgroup v-if="others.length" label="Your scenes">
+          <option v-for="scene in others" :key="scene.id" :value="scene.id">{{ displayName(scene) }}</option>
+        </optgroup>
+        <optgroup label="Examples (as a copy)">
+          <option v-for="example in examples" :key="example.id" :value="example.id">{{ example.title }}</option>
+        </optgroup>
       </select>
       <label class="button">Add .py files
         <input type="file" class="sr-only" multiple accept=".py,text/x-python,text/plain" @change="importFiles">
@@ -128,6 +188,9 @@ function remove() {
 .file-list .open { flex: 1; min-width: 0; }
 .file-list .icon { flex: none; width: 34px; padding: 5px; justify-content: center; } /* over .file-list button */
 .icon svg { width: 16px; height: 16px; }
+.menu .icon svg { stroke-width: 3.2; }
+.menu-items { left: auto; right: 0; }
+.menu-items button { padding: 5px 10px; }
 .add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .add select { min-width: 0; max-width: 24ch; }
 .button { display: inline-flex; align-items: center; min-height: 34px; padding: 5px 10px; cursor: pointer;

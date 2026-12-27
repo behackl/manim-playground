@@ -54,6 +54,14 @@ try {
   await shot(author, "share-own");
   const link = await copied(author);
   assert.match(link, /\/scene\/#1[\w-]+z$/);
+  await button(author, "Close").click();
+
+  // Into a new collection from there; it can't be published without a name.
+  await author.getByLabel("Add this scene to a collection").selectOption({ label: "+ New collection" });
+  await author.locator(".collection-view .open", { hasText: "My circle" }).waitFor();
+  await button(author, "Share").click();
+  await author.getByText("Give the collection a name first").waitFor();
+  assert.ok(await button(author, "Publish with GitHub").isDisabled());
 
   // Someone else opens it: the code is there, and doesn't run by itself.
   const reader = await visitor();

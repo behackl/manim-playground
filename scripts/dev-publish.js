@@ -49,6 +49,7 @@ function restoreOrigin(proxy) {
 
 process.env.VITE_PUBLISH_URL = publicUrl;
 process.env.VITE_GITHUB_API = mockUrl;
+process.env.VITE_TOUR_GIST = "ca11ab1e";
 const vite = await createServer({
   configFile: new URL("../vite.config.js", import.meta.url).pathname,
   server: {

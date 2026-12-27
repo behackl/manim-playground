@@ -28,17 +28,34 @@ try {
   await page.keyboard.type("\n# my edit\n");
 
   // An empty collection, then a new scene, one of the user's, and files.
-  await page.locator(".scene-switch").click();
-  await page.locator('[data-start="collection"]').click();
-  await page.getByLabel("Collection name").fill("Intro to updaters");
-  await page.getByLabel("Collection name").press("Enter");
+  await button("New").click();
+  await page.getByRole("menuitem", { name: "Collection" }).click();
+  await page.keyboard.type("Intro to updaters"); // the name is selected
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator(".scene-bar h2").first().textContent(), "Intro to updaters");
   await screenshot("own-empty");
-  await page.getByLabel("Add one of your scenes").selectOption({ label: "MyScene" });
+  const existing = page.getByLabel("Add a scene you have, or an example");
+  await existing.selectOption({ label: "MyScene" });
   await page.locator(".collection-view input[type=file]").setInputFiles([
     file("10_last.py", "Follow the dot", "Follow"), file("2_first.py", "What is an updater?", "What")]);
   await page.waitForFunction(() => document.querySelectorAll(".collection-view li").length === 3);
   assert.deepEqual(await titles(), ["MyScene", "What is an updater?", "Follow the dot"]);
-  assert.equal(await page.getByLabel("Add one of your scenes").count(), 0);
+  assert.equal(await existing.getByRole("group", { name: "Your scenes" }).count(), 0);
+
+  // A copy of an example, which moves out again and is then deleted, with a change of mind.
+  await existing.selectOption({ label: "Equations" });
+  assert.equal((await titles()).at(-1), "Equations");
+  await button("More for Equations").click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  assert.equal((await titles()).length, 3);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), "Undo");
+  await page.keyboard.press("Enter");
+  assert.equal((await titles()).at(-1), "Equations");
+  await button("More for Equations").click();
+  await screenshot("own-menu");
+  await page.getByRole("menuitem", { name: "Move out" }).click();
+  assert.equal((await titles()).length, 3);
+  assert.match(await page.evaluate(() => document.activeElement.textContent), /Follow the dot/); // the nearest row
 
   // Reordering keeps the focus, so the keyboard can move a scene several places.
   await button("Move Follow the dot up").click();
@@ -62,8 +79,10 @@ try {
   await screenshot("own-description");
 
   // Work through it: a scene runs, Next goes on, All scenes comes back.
-  await page.locator(".collection-view .open").first().click();
+  await page.locator(".collection-view .open").first().focus();
+  await page.keyboard.press("Enter");
   await status("Follow");
+  assert.equal(await page.evaluate(() => document.activeElement.className), "scene-bar"); // not lost
   assert.match(await page.locator(".cm-content").textContent(), /class Follow/);
   // Its docstring shows as instructions, live, and names the scene.
   assert.match(await page.locator(".instructions .markdown").textContent(), /Press Run/);
@@ -84,6 +103,9 @@ try {
   await status("MyScene");
   assert.match(await page.locator(".cm-content").textContent(), /# my edit/);
   await screenshot("own-scene");
+  await button("Next").click();
+  await button("Done: back to all scenes").click();
+  await page.locator(".collection-view .open").nth(1).click();
   await page.reload();
   await page.getByRole("combobox", { name: "Jump to scene" }).waitFor();
   assert.match(await page.locator(".scene-meta").textContent(), /in Intro to updaters/);
@@ -96,7 +118,8 @@ try {
   await other.keyboard.type("# from the other tab");
   await page.waitForFunction(() => document.querySelector(".cm-content").textContent.includes("from the other tab"));
   await button("All scenes").click();
-  await button("Move MyScene back to your scenes").click();
+  await button("More for MyScene").click();
+  await page.getByRole("menuitem", { name: "Move out" }).click();
   await other.waitForFunction(() => !document.querySelector(".collection"));
   await other.close();
   assert.deepEqual(await titles(), ["Follow the dot closely", "What is an updater?"]);

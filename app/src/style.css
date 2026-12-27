@@ -37,6 +37,10 @@ select { appearance: none; padding-right: 30px; text-overflow: ellipsis;
 .scene-tools { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: 12px;
   padding-left: 18px; border-left: 1px solid var(--line); }
 .top-tools { margin-left: auto; }
+.tour { color: var(--accent); font-size: 13px; white-space: nowrap; text-underline-offset: 3px; }
+.tour:hover { text-decoration: underline; }
+.new-menu > button svg { stroke-width: 1.75; width: 17px; height: 17px; }
+.new-menu > button .chevron { width: 15px; height: 15px; color: var(--dim); }
 button.icon { min-width: 34px; padding: 5px; }
 .theme svg { width: 18px; height: 18px; }
 .menu > button svg { stroke-width: 3.2; width: 20px; height: 20px; }
@@ -57,6 +61,8 @@ button.icon { min-width: 34px; padding: 5px; }
   .brand h1 { position: absolute; overflow: hidden; clip-path: inset(50%); width: 1px; height: 1px; }
   .scene-tools { margin-left: 4px; padding-left: 10px; gap: 6px; }
   #new span { display: none; }
+  .tour .wide { display: none; }
+  .new-menu .menu-items { right: auto; left: 0; }
   .scene-name { max-width: 14ch; }
   .menu-items { left: auto; right: 0; }
 }
@@ -246,18 +252,18 @@ dialog.gallery[open] { position: fixed; inset: 0; margin: auto; height: fit-cont
 .scene-meta code { font: 11px ui-monospace, monospace; }
 .dot { margin: 0 6px; color: var(--faint); }
 .scene-bar .menu { margin-left: auto; }
-.make-copy { flex: none; margin-left: auto; }
-.make-copy ~ :is(.share, .publish) { margin-left: 0; }
+.scene-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 10px; }
+.make-copy, .collect { flex: none; margin-left: auto; }
+.collect { width: 11.5em; font-size: 13px; }
+:is(.make-copy, .collect) ~ :is(.share, .publish) { margin-left: 0; }
 .scene-bar .menu-items { left: auto; right: 0; }
 main { padding-top: 10px; }
-.scene-switch .narrow { display: none; }
 .scene-list .class-name { margin-left: 7px; font: 11px ui-monospace, monospace; font-weight: 400; color: var(--dim); }
 .editor-foot { justify-content: flex-end; }
 @media (max-width: 860px) {
   .scene-bar { padding: 8px 12px 0; min-height: 44px; }
   .scene-title .scene-name { font-size: 16px; }
   .scene-meta { display: none; }
-  .scene-switch .wide { display: none; }
-  .scene-switch .narrow { display: inline; }
+  .collect { width: 8.5em; }
   .editor-foot { display: none; }
 }

@@ -179,8 +179,9 @@ for your own gists.
 
 ## Your own collections
 
-**Open Scene → New collection** groups scenes in reading order. Add new scenes,
-your existing ones or `.py` files, and reorder them with the arrows. A scene is
+**New → Collection** groups scenes in reading order, or **Add to collection…** beside a
+scene's name. Add new scenes, your existing ones, copies of the examples or `.py` files,
+and reorder them with the arrows. A scene is
 in at most one collection; removing it there moves it back to **Your scenes**.
 The description takes Markdown and LaTeX; published, it is the gist's `README.md`.
 With the playground open in several tabs,
@@ -333,7 +334,7 @@ Previous, Next and browser history keep the same Python session open. Edits
 stay in this browser, with your other scenes. **Show changes** compares
 the editor with the original without changing what runs. Reset restores the imported
 file; Undo brings back your edits. If the gist changes, its new revision opens
-separately. Look for older edits in **Open Scene**.
+separately. Look for older edits in **Scenes**.
 
 **Share** offers a latest link and a permanent link to the current revision
 (`gist/#{id}@{revision}/{file}`). Both share the original, not your local edits.

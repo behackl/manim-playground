@@ -7,6 +7,7 @@ const props = defineProps({
   current: { type: String, required: true },
 });
 defineEmits(["select"]);
+const last = computed(() => index.value === props.files.length - 1);
 const index = computed(() => props.files.findIndex((file) => file.name === props.current));
 </script>
 
@@ -23,9 +24,10 @@ const index = computed(() => props.files.findIndex((file) => file.name === props
           {{ i + 1 }} of {{ files.length }} · {{ file.label ?? file.name }}
         </option>
       </select>
-      <button type="button" aria-label="Next" :disabled="index === files.length - 1" @click="$emit('select', files[index + 1].name)">
-        <span>Next</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+      <button type="button" :aria-label="last ? 'Done: back to all scenes' : 'Next'" :title="last ? 'Back to all scenes' : null"
+              @click="$emit('select', last ? null : files[index + 1].name)">
+        <span>{{ last ? "Done" : "Next" }}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="last ? 'm5 13 4 4 10-10' : 'm9 6 6 6-6 6'" /></svg>
       </button>
     </div>
   </nav>

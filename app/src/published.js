@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import { displayName } from "./scenes.js";
+import { UNTITLED, displayName } from "./scenes.js";
 
 // Publishing a collection as a gist, on the playground's side. The service
 // (publish/server.js) works in its own tab: it takes a submission and sends the
@@ -49,6 +49,7 @@ export function collectionFiles({ description, single }, scenes) {
 /** Why a collection can't be published as it is, or null. */
 export function publishProblem(collection, scenes) {
   if (!scenes.length) return "Add a scene first.";
+  if (collection.title === UNTITLED) return "Give the collection a name first: it is what readers see.";
   if (scenes.length > MAX_SCENES) return `A gist from here can have at most ${MAX_SCENES} scenes.`;
   const empty = scenes.find((scene) => !scene.code.trim());
   if (empty) return `“${displayName(empty)}” is empty. Write some code${collection.single ? "" : " or remove it from the collection"}.`;

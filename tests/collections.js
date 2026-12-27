@@ -90,7 +90,7 @@ try {
     // CodeMirror only mounts the lines near the viewport.
     assert.ok((await editor.textContent()).includes(files[index].content.split("\n")[0]));
     assert.equal(await button("Previous").isDisabled(), index === 0);
-    assert.equal(await button("Next").isDisabled(), index === names.length - 1);
+    assert.equal(await button("Next").count(), index === names.length - 1 ? 0 : 1);
   };
   await page.goto(`${url}/2%20gradients.py`);
   await checkFile(1);

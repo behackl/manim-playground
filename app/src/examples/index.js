@@ -40,4 +40,9 @@ export const EXAMPLES = LIST.map((example) => ({
 
 export const exampleById = (id) => EXAMPLES.find((example) => example.id === id);
 
-export const STARTER = starter;
+/** A new scene's code; its class gets a name none of `taken` has. */
+export function starterCode(taken = []) {
+  let name = "MyScene";
+  for (let n = 2; taken.includes(name); n++) name = `MyScene${n}`;
+  return starter.replace("class MyScene(", `class ${name}(`);
+}

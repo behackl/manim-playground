@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import { EXAMPLES, STARTER, exampleById } from "./examples/index.js";
+import { EXAMPLES, exampleById, starterCode } from "./examples/index.js";
 import {
   chooseFile, fetchGist, fetchRepoFile, parseGhHash, parseGistHash, sourceLabel, sourcePath, sourceUrl,
 } from "./remote.js";
@@ -56,7 +56,9 @@ function showError(message) {
 // The editor shows one of the user's scenes (scenes.js). A first visit gets a
 // new scene from the starter; New and the examples add scenes.
 const scenes = useScenes(EXAMPLES);
-if (!scenes.current()) scenes.add(STARTER);
+// An unedited scene goes when another is added, so its name is free again.
+const addStarter = () => scenes.add(starterCode(scenes.store.list.filter((s) => !s.pristine).map((s) => s.name)));
+if (!scenes.current()) addStarter();
 const importing = props.source !== "examples";
 const code = ref(scenes.current().code);
 const shownSource = ref(null);
@@ -115,8 +117,18 @@ function leaveRemote() {
   remote.value = null;
   history.replaceState(null, "", import.meta.env.BASE_URL);
 }
+// What was pressed may be gone from the page now, and the focus with it. Then
+// go on from the scene bar, which names what is open. Not on a page just loaded.
+// To be called after the change, so that nextTick waits for it.
+function keepFocus() {
+  if (!navigator.userActivation?.hasBeenActive) return;
+  nextTick(() => {
+    if (document.activeElement === document.body) document.querySelector(".scene-bar")?.focus({ preventScroll: true });
+  });
+}
 function show(opened, { interactive = false, fromLink = false } = {}) {
   if (!fromLink) leaveRemote();
+  removed.value = null;
   overview.value = null;
   clearPreview();
   code.value = opened.code;
@@ -125,10 +137,12 @@ function show(opened, { interactive = false, fromLink = false } = {}) {
   openMenu.value = null;
   // Following a link, including Back/Forward, is never a request to run Python.
   if (!fromLink && opened.trusted !== false) run({ interactive });
+  keepFocus();
 }
 function newScene() {
-  show(scenes.add(STARTER));
-  editor.focus();
+  openMenu.value = null;
+  show(addStarter());
+  nextTick(() => editor.focus()); // a collection's page hides the editor until then
 }
 /** A scene from a file the user picked (the gallery's "Open .py"); their own, so it runs. */
 function openFile({ text }) {
@@ -144,9 +158,9 @@ function openScene(id) {
 const removed = shallowRef(null); // the scene just deleted, until the gallery closes
 function removeScene(id) {
   const wasCurrent = id === scenes.store.current;
-  removed.value = { ...scenes.remove(id), wasCurrent };
-  if (!wasCurrent) return;
-  show(scenes.current() ?? scenes.add(STARTER));
+  const gone = { ...scenes.remove(id), wasCurrent: wasCurrent && !overview.value };
+  if (gone.wasCurrent) show(scenes.current() ?? addStarter());
+  removed.value = gone;
 }
 function restoreScene() {
   const { scene: back, wasCurrent } = removed.value;
@@ -161,14 +175,28 @@ const overview = ref(null); // the id of the collection whose overview is open
 const collection = computed(() => scenes.collection(overview.value ?? (remote.value ? null : scene.value?.collection)));
 const collectionScenes = computed(() => collection.value ? scenes.members(collection.value.id) : []);
 const looseScenes = computed(() => scenes.store.list.filter((s) => !s.collection));
-function openCollection(id) {
+const unnamed = ref(false); // the open collection was just made: ask for its name
+function openCollection(id, { fresh = false } = {}) {
   leaveRemote();
+  unnamed.value = fresh;
+  removed.value = null;
   overview.value = id;
   clearPreview();
   openMenu.value = null;
+  keepFocus();
 }
 function newCollection() {
-  openCollection(scenes.addCollection().id);
+  openCollection(scenes.addCollection().id, { fresh: true });
+}
+/** The open scene into a collection, or into a new one. */
+function collect(event) {
+  const id = event.target.value;
+  event.target.value = "";
+  const { id: scene } = scenes.current();
+  if (id !== "new") return scenes.moveTo(scene, id);
+  const target = scenes.addCollection().id;
+  scenes.moveTo(scene, target);
+  openCollection(target, { fresh: true });
 }
 /** From the overview's list, or previous, next and jump; null is the overview. */
 function openMember(id) {
@@ -177,10 +205,15 @@ function openMember(id) {
 }
 function newMember() {
   const { id } = collection.value;
-  const added = scenes.add(STARTER);
+  const added = addStarter();
   scenes.moveTo(added.id, id);
   show(added);
-  editor.focus();
+  nextTick(() => editor.focus());
+}
+/** "add" in the overview: one of the user's scenes, or a copy of an example. */
+function addMember(id) {
+  const chosen = exampleById(id);
+  scenes.moveTo(chosen ? scenes.add(chosen.source, chosen.id, null, chosen.title).id : id, overview.value);
 }
 function importMembers(files) {
   const { id } = collection.value;
@@ -202,7 +235,7 @@ onBeforeUnmount(published.stop);
 function removeCollection() {
   published.forget(collection.value.id);
   scenes.removeCollection(collection.value.id);
-  show(scenes.current() ?? scenes.add(STARTER));
+  show(scenes.current() ?? addStarter());
 }
 function restoreExample() {
   openMenu.value = null;
@@ -317,6 +350,8 @@ function copyCollection() {
   openCollection(target.id);
 }
 const home = import.meta.env.BASE_URL;
+// collections/welcome/, published. scripts/dev-publish.js has it in its mock.
+const TOUR = { kind: "gist", id: import.meta.env.VITE_TOUR_GIST ?? "f6f073e71ce68cad4891a7ce59270e86" };
 
 const HINT_KEY = "manim.playground.gist-file-hint";
 function openSource(source) {
@@ -649,7 +684,7 @@ addEventListener("popstate", onAddressChange);
 <template>
   <header class="top">
     <div class="top-inner">
-      <div class="brand">
+      <a class="brand" :href="home" title="To your scenes">
         <div class="brand-mark" aria-hidden="true">
           <!-- ManimBanner's shapes: triangle behind, square, circle in front. -->
           <svg viewBox="0 0 38.66 30">
@@ -659,22 +694,35 @@ addEventListener("popstate", onAddressChange);
           </svg>
         </div>
         <h1>Manim Playground</h1>
-      </div>
+      </a>
       <nav class="scene-tools" aria-label="Scene">
         <button type="button" class="scene-switch" :title="`Your scenes and the examples (${modKey}O)`"
                 aria-keyshortcuts="Control+O Meta+O"
                 aria-haspopup="dialog" @click="gallery.show()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" /></svg>
-          <span class="wide">Open Scene</span><span class="narrow">Open</span>
+          <span>Scenes</span>
           <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
         </button>
-        <button id="new" type="button" :title="`New scene (${modKey}⇧N)`"
-                aria-keyshortcuts="Control+Shift+N Meta+Shift+N" @click="newScene">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          <span>New</span>
-        </button>
+        <div class="menu new-menu">
+          <button id="new" type="button" aria-label="New" title="New scene or collection"
+                  aria-haspopup="menu" :aria-expanded="openMenu === 'new'" @click="toggleMenu('new')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            <span>New</span>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+          </button>
+          <div v-if="openMenu === 'new'" class="menu-items" role="menu">
+            <button type="button" role="menuitem" aria-keyshortcuts="Control+Shift+N Meta+Shift+N" @click="newScene">
+              <span>Scene</span><span class="hint">{{ modKey }}⇧N</span>
+            </button>
+            <button type="button" role="menuitem" @click="newCollection">
+              <span>Collection</span><span class="hint">scenes in order, to share</span>
+            </button>
+          </div>
+        </div>
       </nav>
       <div class="top-tools">
+        <a v-if="remote?.gist?.id !== TOUR.id" class="tour" :href="home + sourcePath(TOUR)">
+          <span class="wide">New here? </span>Take the tour</a>
         <button id="theme" type="button" class="icon theme" :title="themeLabel" :aria-label="themeLabel"
                 @click="cycleTheme">
           <svg v-if="themeChoice === 'light'" viewBox="0 0 24 24" aria-hidden="true">
@@ -695,7 +743,7 @@ addEventListener("popstate", onAddressChange);
                  :files="remote.gist.files.map((f) => ({ name: f.name, label: f.title }))" :current="origin.file" @select="chooseGistFile" />
   <CollectionNav v-else-if="collection && !overview" :current="scene.id"
                  :files="collectionScenes.map((s) => ({ name: s.id, label: displayName(s) }))" @select="openMember" />
-  <div v-if="overview" class="scene-bar">
+  <div v-if="overview" class="scene-bar" tabindex="-1" role="group" :aria-label="`Collection: ${collection.title}`">
     <h2 class="scene-name">{{ collection.title }}</h2>
     <span class="scene-meta">
       {{ collectionScenes.length }} {{ collectionScenes.length === 1 ? "scene" : "scenes" }}<span class="dot">·</span>
@@ -704,14 +752,14 @@ addEventListener("popstate", onAddressChange);
     <Publish :key="collection.id" :collection="collection" :scenes="collectionScenes"
              :record="published.records[collection.id]" />
   </div>
-  <div v-else-if="picking" class="scene-bar">
+  <div v-else-if="picking" class="scene-bar" tabindex="-1" role="group" aria-label="Shared scenes">
     <h2 class="scene-name">{{ remote.state === "choose" ? "Choose a scene" : source === "link" ? "Shared scene" : "Open from GitHub" }}</h2>
     <button v-if="remote.gist" type="button" class="make-copy" title="Your own version of all scenes, to change and share"
             @click="copyCollection">Make a copy</button>
     <Share v-if="remote.gist" :source="{ kind: 'gist', id: remote.gist.id, revision: remote.gist.revision }"
            :pinned="remote.gist.pinned" :feedback="remote.gist.feedback" />
   </div>
-  <div v-else class="scene-bar">
+  <div v-else class="scene-bar" tabindex="-1" role="group" :aria-label="`Scene: ${displayName(scene)}`">
     <form v-if="renaming" class="rename" @submit.prevent="finishRename(true)">
       <input ref="nameInput" v-model="nameDraft" maxlength="80" aria-label="Scene name"
              :placeholder="scene?.name" @blur="finishRename(true)"
@@ -736,7 +784,12 @@ addEventListener("popstate", onAddressChange);
            :position="shownSource !== null && !playback?.live ? playback.position : null" />
     <Publish v-if="collection" :key="collection.id" :collection="collection" :scenes="collectionScenes" :scene="scene"
              :record="published.records[collection.id]" />
-    <Publish v-else-if="ownScene" :key="scene.id" :collection="ownScene" :scenes="[scene]" :scene="scene"
+    <select v-if="ownScene && !origin" class="collect" aria-label="Add this scene to a collection" @change="collect">
+      <option value="">Add to collection…</option>
+      <option v-for="item in scenes.store.collections" :key="item.id" :value="item.id">{{ item.title }}</option>
+      <option value="new">+ New collection</option>
+    </select>
+    <Publish v-if="ownScene" :key="scene.id" :collection="ownScene" :scenes="[scene]" :scene="scene"
              :record="published.records[scene.id]" :gist="!origin" />
     <div v-if="example" class="menu">
       <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
@@ -789,8 +842,9 @@ addEventListener("popstate", onAddressChange);
       </div>
       <Collection v-if="overview" :key="overview" :collection="collection" :scenes="collectionScenes" :others="looseScenes"
                   @rename="scenes.renameCollection(overview, $event)" @describe="scenes.describe(overview, $event)" @open="openMember" @new="newMember"
-                  @add="scenes.moveTo($event, overview)" @import="importMembers" @move="scenes.reorder"
-                  @remove="scenes.moveTo($event, null)" @delete="removeCollection" />
+                  :examples="EXAMPLES" :fresh="unnamed" @add="addMember" @import="importMembers" @move="scenes.reorder"
+                  @remove="scenes.moveTo($event, null)" :removed="removed"
+                  @delete-scene="removeScene" @restore="restoreScene" @delete="removeCollection" />
       <div v-else-if="picking" class="remote" :data-state="remote.state">
         <template v-if="remote.state === 'loading'">
           <Spinner :label="`Loading ${remote.label}…`" />

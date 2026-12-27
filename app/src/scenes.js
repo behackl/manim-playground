@@ -20,6 +20,9 @@ import { docstring } from "./docstring.js";
 export const KEY = "manim.playground.scenes.v1";
 const OLD_KEY = "manim.playground.workbench.v1"; // drafts per example, before scenes
 
+/** A collection's name until the user gives it one. */
+export const UNTITLED = "Untitled collection";
+
 /** What a scene is called: the user's title, else its docstring's, else its class name. */
 export const displayName = (scene) => scene?.title || automaticName(scene);
 export const automaticName = (scene) => scene?.heading || scene?.selection || scene?.name || "Untitled";
@@ -251,7 +254,7 @@ export function useScenes(examples) {
   /** A collection's scenes, in reading order. */
   const members = (id) => (collection(id)?.order ?? []).map((scene) => store.list.find((s) => s.id === scene));
 
-  function addCollection(title = "Untitled collection", { description = "", source } = {}) {
+  function addCollection(title = UNTITLED, { description = "", source } = {}) {
     const added = { id: newId(), title, description, order: [], edited: Date.now(), ...(source && { source }) };
     store.collections.unshift(added);
     save();

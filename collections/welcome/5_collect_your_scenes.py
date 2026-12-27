@@ -3,8 +3,8 @@ r"""Collect your scenes
 A collection puts scenes in order, for a lesson, a talk or a puzzle.
 You are reading one right now. To make your own:
 
-1. Choose **Open Scene**, then **New collection**.
-2. Add new scenes, scenes you already have, or `.py` files.
+1. Choose **New**, then **Collection**, and give it a name.
+2. Add new scenes, ones you already have, or examples.
 3. Sort them with the arrows and write a description.
 
 Text like this comes from the top of the scene's code: put it between
