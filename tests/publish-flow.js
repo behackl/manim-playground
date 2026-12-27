@@ -106,7 +106,7 @@ try {
   await reader.locator(".remote > .markdown .math svg").waitFor();
   await shot(reader, "publish-reader");
   await scenes.first().click();
-  await reader.getByText("Review the code before pressing Run").waitFor();
+  await reader.getByText("Only run code from people you trust").waitFor();
   await button("Next", reader).click();
   await reader.locator(".scene-title h2", { hasText: 'Follow "the" dot!' }).waitFor();
   assert.equal(await reader.getByRole("combobox", { name: "Scene", exact: true }).inputValue(), "Follow");

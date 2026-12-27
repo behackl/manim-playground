@@ -34,7 +34,7 @@
   --line-strong: #a29dad;  /* hovered borders */
   --text: #343434;
   --dim: #655f60;
-  --faint: #8b8385;        /* line numbers, quiet hints */
+  --faint: #746c6e;        /* line numbers, quiet hints */
 
   /* One accent in both themes: Run, focus, links, the playhead. */
   --accent: #454866;
@@ -78,7 +78,7 @@
   --code-def: #3c6b55;
   --code-string: #a2502f;
   --code-number: #8a5a12;
-  --code-comment: #8b8385;
+  --code-comment: #746c6e;
   --code-operator: #5c5658;
   --code-self: #9b4058;
 }

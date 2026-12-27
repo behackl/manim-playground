@@ -19,7 +19,7 @@ const document = mathjax.document("", {
 // What the SVG of a formula needs, and nothing else.
 const ELEMENTS = new Set(["svg", "g", "path", "rect", "line", "ellipse", "polygon", "text"]);
 const ATTRIBUTES = new Set([
-  "xmlns", "width", "height", "viewBox", "role", "focusable", "preserveAspectRatio", "transform", "fill", "stroke",
+  "xmlns", "width", "height", "viewBox", "focusable", "preserveAspectRatio", "transform", "fill", "stroke",
   "stroke-width", "stroke-dasharray", "stroke-linecap", "font-size", "font-family", "d", "x", "y", "x1", "x2", "y1", "y2", "rx", "ry",
   "cx", "cy", "points", "data-line", "data-frame", // the last two for style.css
 ]);

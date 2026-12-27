@@ -188,6 +188,7 @@ function remove() {
 .file-list .open { flex: 1; min-width: 0; }
 .file-list .icon { flex: none; width: 34px; padding: 5px; justify-content: center; } /* over .file-list button */
 .icon svg { width: 16px; height: 16px; }
+.menu .icon { height: 100%; }
 .menu .icon svg { stroke-width: 3.2; }
 .menu-items { left: auto; right: 0; }
 .menu-items button { padding: 5px 10px; }

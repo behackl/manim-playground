@@ -117,3 +117,12 @@ canvas.live { outline: 2px solid var(--live); outline-offset: 2px; cursor: cross
 @media (max-width: 420px) {
   .top-tools { gap: 6px; }
 }
+/* Fingers need more room than a mouse. */
+@media (pointer: coarse) {
+  button:not(.link), select, .toggle { min-height: 44px; }
+  .icon { min-width: 36px; }
+  .transport { column-gap: 4px; padding-inline: 8px; }
+  .transport button, #play { min-width: 31px; }
+  .transport .toggle { padding-inline: 5px; }
+  #scrub { height: 32px; }
+}

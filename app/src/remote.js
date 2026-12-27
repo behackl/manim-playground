@@ -144,6 +144,11 @@ export function sourceUrl(source) {
   return `https://github.com/${source.owner}/${source.repo}/blob/${source.ref}/${source.path}`;
 }
 
+/** Whose it is, for people; sourceLabel has the exact file and revision. */
+export function sourceName(source) {
+  return source.kind === "gist" && source.owner ? `@${source.owner}’s gist` : sourceLabel(source);
+}
+
 /** A short name for the source: "owner/repo: path" or "gist {id…}: file". */
 export function sourceLabel(source) {
   if (source.kind === "link") return "a shared link";

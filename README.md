@@ -110,7 +110,7 @@ current parameter is highlighted. **Escape** dismisses the hint. These lookups
 use Jedi in the Python worker and may be unavailable while a scene renders.
 
 Rerunning a scene keeps the current time and whether it was playing or paused.
-After the first render, enable **Run on change** to rerender after a pause in
+After the first run, enable **Run on change** to rerender after a pause in
 typing. This is off by default and switches off when you leave the scene,
 press Stop or enter interactive mode.
 
@@ -351,7 +351,7 @@ feedback-url = "https://github.com/owner/repo/discussions/123"
 ```
 
 **Share & feedback** shows the destination host before opening the HTTPS link.
-**Copy scene details** includes the original file link, local edit status,
+**Copy scene details** (in Share, under **Details for feedback and bug reports**) includes the original file link, local edit status,
 builds, renderer and playback time when available. It does not include edited
 code or post anything. Older artifact bundles without a recorded Manim revision
 show the local checkout revision labelled as such.

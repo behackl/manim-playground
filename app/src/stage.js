@@ -24,7 +24,8 @@ export async function createStage(canvas, python, { onError }) {
     exporting: false,
     stalled: false, // interactive mode waits too long for Python (an endless handler?)
     canSeek: false,
-    info: "",
+    info: "", // for the status line; `details` are for developers
+    details: "",
   });
 
   // clear() switches documents without restarting Python. A pending build or
@@ -33,6 +34,7 @@ export async function createStage(canvas, python, { onError }) {
   let packets = [], spans = [], checkpointEvery = 60;
   let shown = -1, startedAt = 0, wanted = null, consumedPacket = false;
   let scene = "", summary = "";
+  let size = "";
 
   // Every use of the player goes through this queue: freeing it while a frame
   // draws would hand Rust a freed object.
@@ -201,8 +203,8 @@ export async function createStage(canvas, python, { onError }) {
         liveTimes.push(step.ms);
         if (liveTimes.length > 30) liveTimes.shift();
         const avg = liveTimes.reduce((a, b) => a + b, 0) / liveTimes.length;
-        state.info = `${scene} · interactive · Python ${avg.toFixed(1)} ms/frame · ` +
-          `${step.frame.length.toLocaleString()} B/frame`;
+        state.info = `${scene} · interactive`;
+        state.details = `Python ${avg.toFixed(1)} ms/frame · ${step.frame.length.toLocaleString()} B/frame`;
       }
     } catch (error) {
       if (live && current === generation) { fail(error); stopLive(); }
@@ -214,7 +216,10 @@ export async function createStage(canvas, python, { onError }) {
   }
 
   // -- the frame loop -----------------------------------------------------------
-  const packetInfo = () => `${scene} · packet ${shown + 1}/${packets.length}${summary}`;
+  const describe = () => {
+    state.info = `${scene}${summary}`;
+    state.details = `packet ${shown + 1}/${packets.length} · ${size} of packets`;
+  };
   let closed = false;
   async function tick(now) {
     if (closed) return;
@@ -242,7 +247,7 @@ export async function createStage(canvas, python, { onError }) {
         await exclusive(() => showFrame(index));
         if (current === generation && wanted === null && !state.building && !live) {
           setPosition(time);
-          state.info = packetInfo();
+          describe();
         }
       } catch (error) { if (current === generation) fail(error); }
     }
@@ -251,12 +256,13 @@ export async function createStage(canvas, python, { onError }) {
   requestAnimationFrame(tick);
 
   /** Runs `code`, then plays it (or starts interactive mode). Returns the scene name, or null. */
-  async function run(code, { sceneName, interactive = false, resume = false, applicable = () => true } = {}) {
+  /** `play: false` stops at the end, where there is something to see. */
+  async function run(code, { sceneName, interactive = false, resume = false, play: wantsPlay = true, applicable = () => true } = {}) {
     if (state.building || liveStarting) return null;
     const current = generation;
     const keepTime = resume && !interactive && !live && spans.length > 0;
-    const play = !keepTime || state.playing;
-    const position = keepTime ? state.position : 0;
+    const play = keepTime ? state.playing : wantsPlay;
+    const position = keepTime ? state.position : wantsPlay ? 0 : Infinity;
     state.building = true;
     if (live) stopLive();
     wanted = null;
@@ -275,7 +281,8 @@ export async function createStage(canvas, python, { onError }) {
       }
       const seconds = ((performance.now() - started) / 1000).toFixed(2);
       scene = result.scene;
-      summary = ` · built in ${seconds} s (Python) · ${(result.bytes / 1024).toFixed(0)} kB of packets`;
+      summary = ` · built in ${seconds} s`;
+      size = `${(result.bytes / 1024).toFixed(0)} kB`;
       await exclusive(() => {
         packets = collected;
         spans = result.spans;
@@ -286,14 +293,14 @@ export async function createStage(canvas, python, { onError }) {
       state.timeline = result.timeline;
       setPosition(position); // clamps to a shorter rerender
       if (!spans.length) {
-        state.info = `${scene} · no playback frames${summary}`;
+        state.info = `${scene} · nothing to play${summary}`;
         return scene;
       }
       const frame = Math.floor(state.position * state.timeline.frame_rate + 1e-8);
       await exclusive(() => showFrame(packetAt(spans, frame)));
       if (current !== generation) return null;
       // A paused rerender may never reach tick's playback branch.
-      state.info = packetInfo();
+      describe();
       state.building = false;
       if (interactive) await startLive();
       else setPlaying(play);
@@ -354,6 +361,7 @@ export async function createStage(canvas, python, { onError }) {
     state.timeline = { duration: 0, frame_rate: SIZE.frameRate, entries: [] };
     state.position = 0;
     state.info = "";
+    state.details = "";
     updateSeek();
   }
 

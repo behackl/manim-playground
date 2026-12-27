@@ -48,7 +48,7 @@ test("TeX from strangers can't put links, styles or markup into the page", () =>
   assert.match(html("$\\frac{x$", { tex: texToSafeSvg }), /<code>\\frac\{x<\/code>/);
   // Ordinary formulas look the same; the worker's TeX is unrestricted.
   for (const source of ["\\frac{\\sqrt[3]{x}}{\\color{red}{y}}", "\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}", "\\boxed{\\text{für } x}", "\\begin{align}a&=b\\\\&=c\\end{align}"]) {
-    const strip = (svg) => svg.replace(/ (?:data-(?!line|frame)[\w-]+|class|id)="[^"]*"/g, "");
+    const strip = (svg) => svg.replace(/ (?:data-(?!line|frame)[\w-]+|class|id|role)="[^"]*"/g, "");
     assert.equal(texToSafeSvg(source, true), strip(texToSvg(source, true)));
   }
   assert.match(texToSvg("\\cssId{part}{x}", false), /id="part"/);

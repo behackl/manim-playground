@@ -1,8 +1,9 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from "vue";
 import { EXAMPLES, exampleById, starterCode } from "./examples/index.js";
 import {
-  chooseFile, fetchGist, fetchRepoFile, parseGhHash, parseGistHash, sourceLabel, sourcePath, sourceUrl,
+  chooseFile, fetchGist, fetchRepoFile, parseGhHash, parseGistHash, sourceLabel, sourceName, sourcePath,
+  sourceUrl,
 } from "./remote.js";
 import { KEY as SCENES_KEY, automaticName, displayName, useScenes } from "./scenes.js";
 import { usePublished } from "./published.js";
@@ -136,7 +137,7 @@ function show(opened, { interactive = false, fromLink = false } = {}) {
   editor.load(opened.code, doc?.instructions && !modified.value ? doc.line : null);
   openMenu.value = null;
   // Following a link, including Back/Forward, is never a request to run Python.
-  if (!fromLink && opened.trusted !== false) run({ interactive });
+  if (!fromLink && opened.trusted !== false) run({ interactive, unasked: !interactive });
   keepFocus();
 }
 function newScene() {
@@ -322,7 +323,8 @@ const shareSource = computed(() => {
   if (!original || !sceneClasses(original).includes(selection.value)) return origin.value;
   return { ...origin.value, scene: selection.value };
 });
-const originLabel = computed(() => (origin.value ?? copied.value) && sourceLabel(origin.value ?? copied.value));
+const originName = computed(() => (origin.value ?? copied.value) && sourceName(origin.value ?? copied.value));
+const originLabel = computed(() => (origin.value ?? copied.value) && sourceLabel(origin.value ?? copied.value)); // on hover
 const originUrl = computed(() => (origin.value ?? copied.value) && sourceUrl(origin.value ?? copied.value));
 
 // Someone else's scene or collection as the user's own, with the edits they
@@ -442,6 +444,7 @@ function selectGist(name, { push = false, hint = null, requested } = {}) {
   if (!file) {
     remote.value = { state: "choose", gist: gistCache };
     clearPreview();
+    keepFocus();
     return;
   }
   remote.value = { state: "ready", gist: gistCache, owner, doc: file.doc };
@@ -472,6 +475,13 @@ function chooseClass(name) {
   }
 }
 
+// Tabs and bookmarks: what is open comes first.
+watchEffect(() => {
+  const name = overview.value ? collection.value?.title : remote.value?.state === "choose" ? remote.value.gist.description
+    : picking.value ? "" : displayName(scene.value);
+  document.title = name ? `${name} · Manim Playground` : "Manim Playground";
+});
+
 const comparing = ref(false);
 watch(modified, (changed) => { if (!changed) comparing.value = false; });
 watch(comparing, (show) => editor.compare(show ? scene.value.original : null));
@@ -491,6 +501,7 @@ const restarting = ref(false);
 // Run on change is an opt-in for this visit only. Keep at most one pending
 // run, using the editor contents when Python becomes available, not a snapshot.
 const autoRun = ref(false);
+const autoRunReady = computed(() => shownSource.value !== null && !review.value);
 const queued = ref(false);
 let editTimer;
 function cancelRun() {
@@ -538,7 +549,9 @@ async function downloadVideo() {
   }
 }
 
-async function run({ interactive = false } = {}) {
+// Starting on its own is for people who don't mind motion; pressing Run or Play always plays.
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+async function run({ interactive = false, unasked = false } = {}) {
   if (!stage.value || busy.value || picking.value || invalidSelection.value) return;
   cancelRun();
   editor?.showError(null);
@@ -547,7 +560,7 @@ async function run({ interactive = false } = {}) {
   setStatus("building", "Building scene…", "Building scene.");
   const source = code.value;
   const built = await stage.value.run(source, {
-    sceneName: selection.value, interactive, resume: shownSource.value !== null,
+    sceneName: selection.value, interactive, play: !(unasked && reducedMotion.matches), resume: shownSource.value !== null,
     applicable: () => source === code.value,
   });
   if (restarting.value) return;
@@ -674,7 +687,7 @@ onMounted(async () => {
   setStatus("ready", remote.value?.state === "choose"
     ? `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · pick a file`
     : `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s · press Run`);
-  if (!picking.value && !remote.value && scene.value?.trusted !== false) run();
+  if (!picking.value && !remote.value && scene.value?.trusted !== false) run({ unasked: true });
 });
 // The code to show doesn't wait for Python.
 if (importing) loadRemote();
@@ -753,7 +766,7 @@ addEventListener("popstate", onAddressChange);
              :record="published.records[collection.id]" />
   </div>
   <div v-else-if="picking" class="scene-bar" tabindex="-1" role="group" aria-label="Shared scenes">
-    <h2 class="scene-name">{{ remote.state === "choose" ? "Choose a scene" : source === "link" ? "Shared scene" : "Open from GitHub" }}</h2>
+    <h2 class="scene-name">{{ remote.state === "choose" ? remote.gist.description || "Choose a scene" : source === "link" ? "Shared scene" : "Open from GitHub" }}</h2>
     <button v-if="remote.gist" type="button" class="make-copy" title="Your own version of all scenes, to change and share"
             @click="copyCollection">Make a copy</button>
     <Share v-if="remote.gist" :source="{ kind: 'gist', id: remote.gist.id, revision: remote.gist.revision }"
@@ -773,7 +786,7 @@ addEventListener("popstate", onAddressChange);
       <template v-if="collection">in {{ collection.title }}<span class="dot">·</span></template>
       <template v-if="example">from the example {{ example.title }}<span class="dot">·</span></template>
       <template v-else-if="origin || copied">{{ origin ? "from" : "copy of" }}
-        <a v-if="originUrl" :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><template v-else>{{ originLabel }}</template><span class="dot">·</span></template>
+        <a v-if="originUrl" :href="originUrl" :title="originLabel" target="_blank" rel="noopener">{{ originName }}</a><template v-else>{{ originName }}</template><span class="dot">·</span></template>
       <template v-if="scene && displayName(scene) !== (selection || scene.name)">class <code>{{ selection || scene.name }}</code><span class="dot">·</span></template>
       <span aria-live="polite">{{ draftNote }}</span>
     </span>
@@ -815,8 +828,9 @@ addEventListener("popstate", onAddressChange);
             </svg>
           </button>
         </div>
-        <label v-if="shownSource !== null && !playback?.live && !review" class="toggle auto-run">
-          <input type="checkbox" v-model="autoRun" @change="cancelRun">
+        <label v-if="!picking && !playback?.live" class="toggle auto-run"
+               :title="autoRunReady ? 'Runs again shortly after you change something' : 'Press Run once first'">
+          <input type="checkbox" v-model="autoRun" :disabled="!autoRunReady" @change="cancelRun">
           Run on change
         </label>
         <button v-if="canStop || restarting" id="stop" type="button" class="primary stop"
@@ -834,10 +848,9 @@ addEventListener("popstate", onAddressChange);
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4m0 3h.01" /></svg>
         <span>
           {{ origin ? "From" : "Copied from" }}
-          <a v-if="originUrl" :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><template
-            v-else>{{ originLabel }}</template><template
-            v-if="remote?.owner"> by @{{ remote.owner }}</template>.
-          Review the code before pressing Run. This Python can access the page.
+          <a v-if="originUrl" :href="originUrl" :title="originLabel" target="_blank" rel="noopener">{{ originName }}</a><template
+            v-else>{{ originName }}</template>.
+          Only run code from people you trust: it can access this page.
         </span>
       </div>
       <Collection v-if="overview" :key="overview" :collection="collection" :scenes="collectionScenes" :others="looseScenes"
@@ -855,10 +868,9 @@ addEventListener("popstate", onAddressChange);
           <p><a :href="home">Go to the playground</a></p>
         </template>
         <template v-else-if="remote.state === 'choose'">
-          <h3>{{ remote.gist.description || "Scenes in this gist" }}</h3>
           <p class="hint">
             <template v-if="remote.gist.owner">by @{{ remote.gist.owner }} · </template>
-            {{ remote.gist.files.length }} Python files
+            {{ remote.gist.files.length }} scenes
           </p>
           <Markdown v-if="remote.gist.readme" :text="remote.gist.readme" />
           <ul class="file-list">
@@ -971,7 +983,8 @@ addEventListener("popstate", onAddressChange);
             <input id="loop" type="checkbox" :checked="playback?.loop ?? true"
                    @change="playback.loop = $event.target.checked"> Loop
           </label>
-          <label class="toggle interactive">
+          <label class="toggle interactive" :title="stale ? 'Press Run first: the code changed'
+            : shownSource === null ? 'Press Run first' : 'Use the mouse and keyboard in the scene, if it reacts to them'">
             <input id="live" type="checkbox" :checked="playback?.live" :disabled="busy || stale || shownSource === null"
                    @change="toggleLive($event.target.checked)"> Interactive
           </label>
@@ -980,7 +993,7 @@ addEventListener("popstate", onAddressChange);
       <Timeline :timeline="playback?.timeline" :position="playback?.position ?? 0"
                 :enabled="!!playback?.canSeek" @seek="stage.seek($event)" />
       <div class="status-line" :data-state="statusState" :aria-live="firstRun ? 'polite' : 'off'">
-        <span class="lamp" aria-hidden="true"></span><span id="status">{{ statusText }}</span>
+        <span class="lamp" aria-hidden="true"></span><span id="status" :title="statusState === 'ready' ? playback?.details : null">{{ statusText }}</span>
       </div>
       <div class="sr-only" role="status">{{ announcement }}</div>
       <pre id="log" v-show="log" tabindex="0" aria-label="Render error details">{{ log }}</pre>

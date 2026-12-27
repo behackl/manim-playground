@@ -61,7 +61,7 @@ class Last(Scene):
   const runs = () => page.evaluate(() => window.runs);
   await page.goto(`${base}gist/#abcde/one.py`);
   await idle();
-  assert.ok(await auto.isHidden());
+  assert.ok(await auto.isDisabled());
 
   // Help uses the real Jedi package and the exact Manim sources in the worker.
   const tip = page.locator(".python-help");
@@ -154,7 +154,7 @@ class Last(Scene):
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.waitForTimeout(700);
   assert.equal((await runs()).length, 5);
-  assert.ok(await auto.isHidden());
+  assert.ok(await auto.isDisabled());
   assert.ok(await page.locator("#canvas").isHidden());
   await run();
   assert.equal(await page.locator("#play").getAttribute("aria-label"), "Pause");
@@ -180,7 +180,7 @@ class Last(Scene):
   assert.match(await page.locator("#status").textContent(), /Shapes/);
   await page.screenshot({ path: "test-results/collections/picker.png" });
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  assert.equal(await page.getByLabel("Latest", { exact: true }).inputValue(), page.url());
+  assert.equal(await page.getByLabel("Always the newest version", { exact: true }).inputValue(), page.url());
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Previous", exact: true }).click();
   await page.getByRole("button", { name: "Next", exact: true }).click();

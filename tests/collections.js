@@ -141,6 +141,7 @@ try {
   await button("Copy permanent link").click();
   const pin = await page.evaluate(() => window.copied);
   assert.equal(pin, `${url}@${first}/${names[0]}`);
+  await page.getByText("Details for feedback").click();
   await button("Copy scene details").click();
   const report = await page.evaluate(() => window.copied);
   assert.ok(report.startsWith(pin + "\nModified locally: yes"));
@@ -167,6 +168,7 @@ try {
   await page.locator(".spinner").waitFor({ state: "hidden" });
   await screenshot("phone-preview");
   await button("Share & feedback").click();
+  await page.getByText("Details for feedback").click();
   await button("Copy scene details").click();
   assert.match(await page.evaluate(() => window.copied), /Time: [0-9.]+ s/);
   await screenshot("phone-share");

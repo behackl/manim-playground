@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, ref } from "vue";
-import { parseGithubUrl, sourceLabel } from "./remote.js";
+import { parseGithubUrl, sourceName } from "./remote.js";
 import { displayName } from "./scenes.js";
 
 // The scene picker. Its main view: ways to start (new, a file, GitHub), the
@@ -205,7 +205,7 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
               <span class="hint">
                 {{ ago(scene.edited) }}<template v-if="exampleTitle(scene.example, examples)">
                   · from {{ exampleTitle(scene.example, examples) }}</template><template v-else-if="scene.origin">
-                  · from {{ sourceLabel(scene.origin) }}</template><template v-else-if="scene.copied">
+                  · from {{ sourceName(scene.origin) }}</template><template v-else-if="scene.copied">
                   · copy</template>
               </span>
             </button>
