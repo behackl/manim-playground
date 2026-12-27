@@ -58,3 +58,21 @@ def test_the_pieces_of_a_part_come_together_where_they_were():
         "scale(2) translate(5,0) scale(3)",
     ]
     assert groups["s"] in list(groups["a"][1])
+
+
+def signs(*parts):
+    """The parts as ``install_math`` hands them to MathJax: which signs of their
+    own lose the space around them."""
+    tex = "".join(rf"\cssId{{u{i}}}{{{{}}{p} {{}}}}" for i, p in enumerate(parts))
+    return [
+        bool(re.search(rf"\\cssId\{{u{i}\}}\{{\{{[-+\\]", browser_shims._SIGN.sub(r"\1{\2}}", tex)))
+        for i in range(len(parts))
+    ]
+
+
+def test_a_leading_sign_has_no_space_around_it():
+    assert signs("x", "=", "-", "c") == [False, False, True, False]
+    assert signs("-", "a", "+", "b") == [True, False, False, False]
+    assert signs("(", "-", "a", ")", r"\pm", "b") == [False, True, False, False, False, False]
+    assert signs("a", r"\le", "+", "b") == [False, False, True, False]
+    assert signs("4", "+", "5") == [False, False, False]

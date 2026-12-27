@@ -239,6 +239,11 @@ def _text_class(base: type) -> type:
     return Text
 
 
+# A sign that is a part of its own but doesn't add or subtract, as in "= -c".
+_SIGN = re.compile(
+    r"((?:^|[=<>(\[&,]|\\(?:leq?|geq?|neq?|approx|equiv|to|in))\s*(?:\{\}\})?\s*"
+    r"\\cssId\{[^{}]*\}\{)\{\}\s*([-+]|\\pm|\\mp)\s*\{\}\}"
+)
 _CELL = "-cell-"
 
 
@@ -339,11 +344,12 @@ def install_math(tex_to_svg: object, scale: float = 1 / 100.5) -> None:
     def tex_to_svg_file(
         expression: str, environment: str | None = None, tex_template: object = None
     ) -> Path:
-        # ``{}`` after the id: MathJax keeps only the inner id of a \cssId
-        # whose whole content is another \cssId (a part made of one isolated
-        # substring).
         expression = _split_cells(expression, open_group, close_group)
-        tex = close_group.sub("}", open_group.sub(r"\\cssId{\1}{{}", expression))
+        # ``{}`` around the content: MathJax sets a \cssId like a group in
+        # braces, where a "+" alone would lose the space around it. And it keeps
+        # only the inner id of a \cssId whose whole content is another one.
+        tex = close_group.sub("{}}", open_group.sub(r"\\cssId{\1}{{}", expression))
+        tex = _SIGN.sub(r"\1{\2}}", tex)
         if environment in (None, "center"):
             # Tex: text with $...$ math (MathJax's textmacros).
             tex = rf"\text{{{tex}}}"
