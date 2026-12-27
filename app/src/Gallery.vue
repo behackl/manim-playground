@@ -1,19 +1,21 @@
 <script setup>
-import { nextTick, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { parseGithubUrl, sourceLabel } from "./remote.js";
 import { displayName } from "./scenes.js";
 
 // The scene picker. Its main view: ways to start (new, a file, GitHub), the
 // user's scenes, the examples. "Open from GitHub" is a second view in the same
 // dialog, not a dialog on top.
-defineProps({
+const props = defineProps({
   examples: { type: Array, required: true },
   scenes: { type: Array, required: true },
   current: { type: String, default: null },
   collections: { type: Array, required: true },
   collection: { type: String, default: null }, // the open one
+  removed: { type: Object, default: null }, // the scene just deleted, to undo it
+  saved: { type: Boolean, default: true },
 });
-const emit = defineEmits(["new", "example", "open", "remove", "source", "file", "collection", "new-collection"]);
+const emit = defineEmits(["new", "example", "open", "remove", "restore", "forget-removed", "source", "file", "collection", "new-collection"]);
 
 const dialog = ref(null);
 const view = ref("main"); // "main" or "github"
@@ -26,7 +28,29 @@ function close() {
 }
 defineExpose({ show, close });
 
+// All of the user's scenes are kept: don't let a long list hide the examples.
+const FEW = 9;
+const all = ref(false);
+const shown = computed(() => all.value || props.scenes.length <= FEW + 1 ? props.scenes : props.scenes.slice(0, FEW));
+
+const undo = ref(null);
+const list = ref(null);
+async function remove(id) {
+  emit("remove", id);
+  await nextTick();
+  undo.value?.focus(); // the button pressed is gone
+}
+async function restore() {
+  const { id } = props.removed.scene;
+  emit("restore");
+  all.value = true;
+  await nextTick();
+  list.value?.querySelector(`[data-scene="${id}"]`)?.focus();
+}
+
 function onClose() {
+  all.value = false;
+  emit("forget-removed");
   view.value = "main";
   fileError.value = "";
 }
@@ -169,25 +193,35 @@ const exampleTitle = (id, examples) => examples.find((e) => e.id === id)?.title;
         </ul>
       </section>
 
-      <section v-if="scenes.length" aria-labelledby="yours-heading">
+      <section v-if="scenes.length || removed" aria-labelledby="yours-heading">
         <h3 id="yours-heading">Your scenes <span class="hint">saved in this browser</span></h3>
-        <ul class="scene-list">
-          <li v-for="scene in scenes" :key="scene.id" :class="{ current: scene.id === current }">
+        <p v-if="!saved" class="link-error" role="alert">Browser storage is full or off, so changes are not saved. Download
+          what you need, then delete scenes here.</p>
+        <ul ref="list" class="scene-list">
+          <li v-for="scene in shown" :key="scene.id" :class="{ current: scene.id === current }">
             <button type="button" class="scene-open" :data-scene="scene.id" @click="pick('open', scene.id)">
               <strong>{{ displayName(scene) }}<code v-if="displayName(scene) !== (scene.selection || scene.name)"
                 class="class-name">{{ scene.selection || scene.name }}</code></strong>
               <span class="hint">
                 {{ ago(scene.edited) }}<template v-if="exampleTitle(scene.example, examples)">
                   · from {{ exampleTitle(scene.example, examples) }}</template><template v-else-if="scene.origin">
-                  · from {{ sourceLabel(scene.origin) }}</template>
+                  · from {{ sourceLabel(scene.origin) }}</template><template v-else-if="scene.copied">
+                  · copy</template>
               </span>
             </button>
             <button type="button" class="icon" :aria-label="`Delete ${displayName(scene)}`" title="Delete"
-                    @click="emit('remove', scene.id)">
+                    @click="remove(scene.id)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3m-7 0 1 13h8l1-13" /></svg>
             </button>
           </li>
         </ul>
+        <button v-if="shown.length < scenes.length" type="button" class="link show-all" @click="all = true">
+          Show all {{ scenes.length }} scenes
+        </button>
+        <p v-if="removed" class="undo" role="status">
+          Deleted “{{ displayName(removed.scene) }}”.
+          <button ref="undo" type="button" class="link" @click="restore">Undo</button>
+        </p>
       </section>
 
       <section aria-labelledby="examples-heading">

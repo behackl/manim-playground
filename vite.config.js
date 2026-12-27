@@ -102,6 +102,7 @@ export default defineConfig({
         main: resolve(app, "index.html"),
         gist: resolve(app, "gist/index.html"),
         gh: resolve(app, "gh/index.html"),
+        scene: resolve(app, "scene/index.html"),
         published: resolve(app, "published/index.html"),
       },
       output: {

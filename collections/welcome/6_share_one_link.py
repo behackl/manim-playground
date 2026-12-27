@@ -1,7 +1,7 @@
 """Share it with one link
 
-Open your collection and press **Publish**. You sign in to GitHub,
-and get one link that opens all your scenes, in order.
+Open your collection, press **Share**, then **Publish with GitHub**.
+You get one link that opens all your scenes, in order.
 
 - **Readers need no account.** They can run and change everything.
   Your original stays as it is.
@@ -10,6 +10,8 @@ and get one link that opens all your scenes, in order.
   account. It is unlisted, but anyone with the link can read it.
 
 This collection is shared in just this way.
+For a single scene it's even quicker: **Share**, then **Copy link**.
+
 What will you show the world?
 """
 

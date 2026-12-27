@@ -7,6 +7,7 @@ import {
 import { KEY as SCENES_KEY, automaticName, displayName, useScenes } from "./scenes.js";
 import { usePublished } from "./published.js";
 import { docstring } from "./docstring.js";
+import { parseSceneHash } from "./links.js";
 import { sceneClasses, selectionError } from "./classes.js";
 import { sceneError } from "./traceback.js";
 import { createEditor } from "./editor.js";
@@ -24,7 +25,8 @@ import Share from "./Share.vue";
 import Spinner from "./Spinner.vue";
 import Timeline from "./Timeline.vue";
 
-// "examples" (the main page), or where the page's hash points: "gist", "gh".
+// "examples" (the main page), or what the page's hash points to: "gist", "gh", or
+// "link", a scene in the hash itself.
 const props = defineProps({ source: { type: String, default: "examples" } });
 
 const editorEl = ref(null);
@@ -139,11 +141,18 @@ function openExample(id) {
 function openScene(id) {
   if (picking.value || id !== scenes.store.current) show(scenes.open(id));
 }
+const removed = shallowRef(null); // the scene just deleted, until the gallery closes
 function removeScene(id) {
   const wasCurrent = id === scenes.store.current;
-  scenes.remove(id);
+  removed.value = { ...scenes.remove(id), wasCurrent };
   if (!wasCurrent) return;
   show(scenes.current() ?? scenes.add(STARTER));
+}
+function restoreScene() {
+  const { scene: back, wasCurrent } = removed.value;
+  scenes.restore(removed.value);
+  removed.value = null;
+  if (wasCurrent) show(scenes.open(back.id));
 }
 
 // -- the user's collections ------------------------------------------------------------
@@ -180,8 +189,14 @@ function importMembers(files) {
     scenes.moveTo(scenes.add(text, null, null, title).id, id);
   }
 }
-// The button needs a service to talk to: set at build time (README, "Publish service").
-const canPublish = !!import.meta.env.VITE_PUBLISH_URL;
+// What Share publishes when a scene of the user's own is in no collection. A copy
+// of a gist with nothing else in it can go back there.
+const ownScene = computed(() => {
+  if (collection.value || !scene.value || (origin.value && origin.value.kind !== "link")) return null;
+  const copied = scene.value.copied;
+  return { id: scene.value.id, title: displayName(scene.value), single: true,
+    source: copied?.only ? { gist: copied.id, owner: copied.owner, files: [copied.file] } : undefined };
+});
 const published = usePublished();
 onBeforeUnmount(published.stop);
 function removeCollection() {
@@ -266,6 +281,7 @@ const modified = computed(() => scene.value?.original != null && scene.value.ori
 const firstRun = computed(() => remote.value?.state === "ready" && shownSource.value === null);
 const review = computed(() => firstRun.value || (!picking.value && scene.value?.trusted === false));
 const origin = computed(() => scene.value?.origin ?? null);
+const copied = computed(() => scene.value?.copied ?? null);
 // A copied link may only name a class from the original, not one added in a local edit.
 const shareSource = computed(() => {
   if (!selection.value) return origin.value;
@@ -273,8 +289,33 @@ const shareSource = computed(() => {
   if (!original || !sceneClasses(original).includes(selection.value)) return origin.value;
   return { ...origin.value, scene: selection.value };
 });
-const originLabel = computed(() => origin.value && sourceLabel(origin.value));
-const originUrl = computed(() => origin.value && sourceUrl(origin.value));
+const originLabel = computed(() => (origin.value ?? copied.value) && sourceLabel(origin.value ?? copied.value));
+const originUrl = computed(() => (origin.value ?? copied.value) && sourceUrl(origin.value ?? copied.value));
+
+// Someone else's scene or collection as the user's own, with the edits they
+// already made. What they haven't run stays marked as such.
+function copyScene() {
+  const { code, title, selection, trusted } = scene.value;
+  const only = origin.value.kind === "gist" && gistCache?.id === origin.value.id && gistCache.files.length === 1;
+  const own = title === automaticName({ ...scene.value, title: "" }) ? "" : title;
+  show(scenes.copy({ code, title: own, selection, trusted }, { ...origin.value, only }));
+  announcement.value = "Copied. This scene is now yours: change it, name it, share it.";
+}
+function copyCollection() {
+  const { id, owner, revision, description, readme, files } = gistCache;
+  const target = scenes.addCollection(description || "Copied collection", {
+    description: readme, source: { gist: id, owner, files: [...files.map((file) => file.name), ...(readme ? ["README.md"] : [])] },
+  });
+  for (const file of files) {
+    const from = { kind: "gist", id, file: file.name, revision, owner };
+    const draft = scenes.draftOf(from, file.content);
+    const title = file.title && file.title !== file.doc?.title ? file.title : "";
+    const copy = scenes.copy({ code: draft?.code ?? file.content, title, selection: draft?.selection ?? file.scene,
+      trusted: draft?.trusted }, from);
+    scenes.moveTo(copy.id, target.id);
+  }
+  openCollection(target.id);
+}
 const home = import.meta.env.BASE_URL;
 
 const HINT_KEY = "manim.playground.gist-file-hint";
@@ -293,6 +334,18 @@ function takeHint() {
 }
 
 async function loadRemote() {
+  if (props.source === "link") {
+    remote.value = { state: "loading", label: "the scene" };
+    try {
+      const shared = await parseSceneHash(location.hash);
+      if (!remote.value) return;
+      remote.value = { state: "ready", doc: docstring(shared.code), original: shared.code };
+      show(scenes.openLink(shared), { fromLink: true });
+    } catch (error) {
+      if (remote.value) remote.value = { state: "error", message: error.message };
+    }
+    return;
+  }
   const parsed = props.source === "gist" ? parseGistHash(location.hash) : parseGhHash(location.hash);
   if (parsed.error) {
     remote.value = { state: "error", message: parsed.error };
@@ -377,7 +430,7 @@ function chooseClass(name) {
   scenes.select(name);
   clearPreview();
   editor.showError(null);
-  if (remote.value?.state === "ready") {
+  if (remote.value?.state === "ready" && origin.value.kind !== "link") {
     const source = shareSource.value;
     const revision = remote.value.gist?.pinned ? source.revision : null;
     history.replaceState(null, "", home + sourcePath({ ...source, revision }));
@@ -648,11 +701,13 @@ addEventListener("popstate", onAddressChange);
       {{ collectionScenes.length }} {{ collectionScenes.length === 1 ? "scene" : "scenes" }}<span class="dot">·</span>
       <span aria-live="polite">{{ draftNote }}</span>
     </span>
-    <Publish v-if="canPublish" :key="collection.id" :collection="collection" :scenes="collectionScenes"
+    <Publish :key="collection.id" :collection="collection" :scenes="collectionScenes"
              :record="published.records[collection.id]" />
   </div>
   <div v-else-if="picking" class="scene-bar">
-    <h2 class="scene-name">{{ remote.state === "choose" ? "Choose a scene" : "Open from GitHub" }}</h2>
+    <h2 class="scene-name">{{ remote.state === "choose" ? "Choose a scene" : source === "link" ? "Shared scene" : "Open from GitHub" }}</h2>
+    <button v-if="remote.gist" type="button" class="make-copy" title="Your own version of all scenes, to change and share"
+            @click="copyCollection">Make a copy</button>
     <Share v-if="remote.gist" :source="{ kind: 'gist', id: remote.gist.id, revision: remote.gist.revision }"
            :pinned="remote.gist.pinned" :feedback="remote.gist.feedback" />
   </div>
@@ -669,15 +724,20 @@ addEventListener("popstate", onAddressChange);
     <span class="scene-meta">
       <template v-if="collection">in {{ collection.title }}<span class="dot">·</span></template>
       <template v-if="example">from the example {{ example.title }}<span class="dot">·</span></template>
-      <template v-else-if="origin">from <a :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><span class="dot">·</span></template>
+      <template v-else-if="origin || copied">{{ origin ? "from" : "copy of" }}
+        <a v-if="originUrl" :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><template v-else>{{ originLabel }}</template><span class="dot">·</span></template>
       <template v-if="scene && displayName(scene) !== (selection || scene.name)">class <code>{{ selection || scene.name }}</code><span class="dot">·</span></template>
       <span aria-live="polite">{{ draftNote }}</span>
     </span>
-    <Share v-if="origin?.kind === 'gist' && !collection" :key="scene.id" :source="shareSource" :pinned="remote?.gist?.pinned"
+    <button v-if="origin && !collection" type="button" class="make-copy" title="Your own version, to change, name and share"
+            @click="copyScene">Make a copy</button>
+    <Share v-if="origin && origin.kind !== 'link' && !collection" :key="scene.id" :source="shareSource" :scene="scene" :pinned="remote?.gist?.pinned"
            :modified="modified" :feedback="remote?.gist?.feedback" :renderer="!!stage" @download="downloadCode"
            :position="shownSource !== null && !playback?.live ? playback.position : null" />
-    <Publish v-if="collection && canPublish" :key="collection.id" :collection="collection" :scenes="collectionScenes"
+    <Publish v-if="collection" :key="collection.id" :collection="collection" :scenes="collectionScenes" :scene="scene"
              :record="published.records[collection.id]" />
+    <Publish v-else-if="ownScene" :key="scene.id" :collection="ownScene" :scenes="[scene]" :scene="scene"
+             :record="published.records[scene.id]" :gist="!origin" />
     <div v-if="example" class="menu">
       <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
               :aria-expanded="openMenu === 'scene'" @click="toggleMenu('scene')">
@@ -720,7 +780,9 @@ addEventListener("popstate", onAddressChange);
       <div v-if="review" id="source-note" class="trust" role="note">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4m0 3h.01" /></svg>
         <span>
-          From <a :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><template
+          {{ origin ? "From" : "Copied from" }}
+          <a v-if="originUrl" :href="originUrl" target="_blank" rel="noopener">{{ originLabel }}</a><template
+            v-else>{{ originLabel }}</template><template
             v-if="remote?.owner"> by @{{ remote.owner }}</template>.
           Review the code before pressing Run. This Python can access the page.
         </span>
@@ -872,6 +934,7 @@ addEventListener("popstate", onAddressChange);
   </main>
   <Gallery ref="gallery" :examples="EXAMPLES" :scenes="looseScenes" :current="scenes.store.current"
            :collections="scenes.store.collections" :collection="collection?.id"
+           :removed="removed" :saved="scenes.state.saved" @restore="restoreScene" @forget-removed="removed = null"
            @collection="openCollection" @new-collection="newCollection"
            @new="newScene" @example="openExample" @open="openScene" @remove="removeScene"
            @source="openSource" @file="openFile" />

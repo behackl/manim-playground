@@ -87,7 +87,7 @@ try {
     .replace("stroke_width = 5", "stroke_width = 7.5");
   await button("Share").click();
   const download = page.waitForEvent("download");
-  await button("Download edited .py").click();
+  await button("download it as a .py file").click();
   const file = await download;
   await file.saveAs("test-results/parameters/gradient.py");
   assert.equal(await readFile(await file.path(), "utf8"), edited);

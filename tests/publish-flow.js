@@ -37,9 +37,9 @@ try {
   await page.locator('[data-start="collection"]').click();
   await page.getByLabel("Collection name").fill("Intro to updaters");
   await page.getByLabel("Collection name").press("Enter");
-  await button("Publish").click();
+  await button("Share").click();
   await page.getByText("Add a scene first.").waitFor();
-  assert.ok(await button("Continue with GitHub").isDisabled());
+  assert.ok(await button("Publish with GitHub").isDisabled());
   await button("Close").click();
   await page.locator(".collection-view input[type=file]").setInputFiles([
     file("1.py", "What is an updater?", "What"), file("2.py", "Follow the dot", "Follow")]);
@@ -67,14 +67,14 @@ try {
     await tab.getByRole("heading", { name: "“Intro to updaters”?" }).waitFor();
     return tab;
   }
-  await button("Publish").click();
+  await button("Share").click();
   await shot(page, "publish-dialog");
   const statement = context.waitForEvent("page");
   await page.getByRole("link", { name: "Data protection" }).click();
   await (await statement).getByRole("heading", { name: "Who is responsible" }).waitFor();
   await (await statement).screenshot({ path: "test-results/collections/publish-privacy.png", fullPage: true });
   await (await statement).close();
-  let tab = await publish("Continue with GitHub");
+  let tab = await publish("Publish with GitHub");
   await shot(tab, "publish-confirm");
   await tab.getByRole("button", { name: "Continue with GitHub" }).click();
   await tab.getByRole("link", { name: "Approve as @mock-user" }).click();
@@ -84,7 +84,7 @@ try {
   await tab.getByText("Saved in the GitHub account @mock-user").waitFor();
   await tab.reload();
   await tab.getByRole("heading", { name: "Intro to updaters" }).waitFor();
-  const link = await tab.getByLabel("Link to the collection").inputValue();
+  const link = await tab.getByLabel("Link to share").inputValue();
   assert.match(link, /\/gist\/#[0-9a-f]{32}$/);
   await tab.close();
 
@@ -119,7 +119,7 @@ try {
   tab = await publish("Publish changes");
   await tab.getByRole("button", { name: "Continue with GitHub" }).click();
   await tab.getByRole("heading", { name: "Updated: Intro to updaters" }).waitFor();
-  assert.equal(await tab.getByLabel("Link to the collection").inputValue(), link);
+  assert.equal(await tab.getByLabel("Link to share").inputValue(), link);
   await tab.close();
   await page.waitForFunction(() => !document.querySelector(".dot-changed"));
   await reader.goto("about:blank");

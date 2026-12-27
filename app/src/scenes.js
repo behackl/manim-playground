@@ -7,15 +7,18 @@ import { docstring } from "./docstring.js";
 // was last edited. Scenes from links are `trusted` once the user runs them;
 // until then they are not run on their own. Scenes that
 // were never edited (`pristine`) go when another scene is opened or added:
-// they are one click away in the gallery anyway. Storage is
+// they are one click away in the gallery anyway. Edited scenes stay until the
+// user deletes them, however many there are. Storage is
 // optional: missing, invalid or full storage never blocks the editor.
 //
 // A collection is an ordered list of these scenes ({ id, title, description, order, edited });
-// a scene is in at most one (`scene.collection`). Scenes in a collection are
-// kept until the user removes them: LIMIT only counts the others.
+// a scene is in at most one (`scene.collection`).
+//
+// A copy of a scene from a link is the user's own: it has no `origin`, but
+// remembers it as `copied`. A collection copied from a gist has the gist as
+// `source` ({ gist, owner, files }), in case it is the user's (Publish.vue).
 export const KEY = "manim.playground.scenes.v1";
 const OLD_KEY = "manim.playground.workbench.v1"; // drafts per example, before scenes
-const LIMIT = 20;
 
 /** What a scene is called: the user's title, else its docstring's, else its class name. */
 export const displayName = (scene) => scene?.title || automaticName(scene);
@@ -85,8 +88,6 @@ export function useScenes(examples) {
 
   function save() {
     store.list.sort((a, b) => b.edited - a.edited);
-    const loose = store.list.filter((s) => !s.collection).slice(LIMIT);
-    if (loose.length) store.list = store.list.filter((s) => !loose.includes(s));
     try {
       localStorage.setItem(KEY, JSON.stringify(store));
       state.saved = true;
@@ -136,16 +137,40 @@ export function useScenes(examples) {
     return scene;
   }
 
+  /** The visitor's draft of a gist's file, if any. */
+  const draftOf = (origin, original) => store.list.find((s) => !s.collection && s.origin?.kind === "gist"
+    && s.origin.id === origin.id && s.origin.file === origin.file
+    && s.origin.revision === origin.revision && s.original === original);
+
   // Match a gist by the file we imported, never by the text now in the editor.
   // Keep the text check even without a revision (and don't guess for old drafts).
   // `selection` is the class its author chose, until the visitor picks another.
   function openGist(origin, original, title, selection = "") {
-    const known = store.list.find((s) => !s.collection && s.origin?.kind === "gist"
-      && s.origin.id === origin.id && s.origin.file === origin.file
-      && s.origin.revision === origin.revision && s.original === original);
+    const known = draftOf(origin, original);
     if (known) return open(known.id);
     const added = add(original, null, origin, title || origin.file.replace(/\.py$/i, ""));
     if (selection) store.list.find((s) => s.id === added.id).selection = selection;
+    save();
+    return current();
+  }
+
+  /** A scene from a link that contains it (links.js), or the visitor's draft of it. */
+  function openLink({ code, title, selection }) {
+    const known = store.list.find((s) => !s.collection && s.origin?.kind === "link" && s.original === code);
+    if (known) return open(known.id);
+    const added = add(code, null, { kind: "link" }, title);
+    Object.assign(store.list.find((s) => s.id === added.id), { original: code, selection });
+    save();
+    return current();
+  }
+
+  /**
+   * The user's own copy of code from elsewhere, now current. It stays untrusted
+   * until they run it, if they haven't run the original.
+   */
+  function copy({ code, title = "", selection = "", trusted = false }, copied) {
+    const added = add(code, null, null, title);
+    Object.assign(store.list.find((s) => s.id === added.id), { selection, trusted, copied, pristine: false });
     save();
     return current();
   }
@@ -199,13 +224,25 @@ export function useScenes(examples) {
     save();
   }
 
+  /** Deletes a scene. Returns what restore() needs to undo it. */
   function remove(id) {
     const index = store.list.findIndex((s) => s.id === id);
-    if (index >= 0) {
-      leave(store.list[index]);
-      store.list.splice(index, 1);
-    }
+    if (index < 0) return null;
+    const scene = store.list[index];
+    const removed = { scene: { ...scene }, place: collection(scene.collection)?.order.indexOf(id) };
+    leave(scene);
+    store.list.splice(index, 1);
     if (store.current === id) store.current = store.list[0]?.id ?? null;
+    save();
+    return removed;
+  }
+  function restore({ scene, place }) {
+    if (store.list.some((s) => s.id === scene.id)) return;
+    const from = collection(scene.collection);
+    const back = { ...scene, pristine: false };
+    if (from) from.order.splice(place, 0, scene.id);
+    else delete back.collection;
+    store.list.push(back); // save sorts by date
     save();
   }
 
@@ -214,8 +251,8 @@ export function useScenes(examples) {
   /** A collection's scenes, in reading order. */
   const members = (id) => (collection(id)?.order ?? []).map((scene) => store.list.find((s) => s.id === scene));
 
-  function addCollection(title = "Untitled collection") {
-    const added = { id: newId(), title, description: "", order: [], edited: Date.now() };
+  function addCollection(title = "Untitled collection", { description = "", source } = {}) {
+    const added = { id: newId(), title, description, order: [], edited: Date.now(), ...(source && { source }) };
     store.collections.unshift(added);
     save();
     return collection(added.id);
@@ -284,7 +321,7 @@ export function useScenes(examples) {
   }
 
   return {
-    store, state, current, add, open, openGist, update, remove, trust, rename, select, sync,
+    store, state, current, add, open, openGist, openLink, draftOf, copy, update, remove, restore, trust, rename, select, sync,
     collection, members, addCollection, renameCollection, describe, moveTo, reorder, removeCollection,
   };
 }

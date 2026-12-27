@@ -164,14 +164,14 @@ test("a collection keeps its scenes in order, across reloads", () => {
   assert.equal(reloaded.collection(id).title, "Two words");
 });
 
-test("scenes in a collection are never dropped for newer ones", () => {
+test("edited scenes are never dropped for newer ones", () => {
   const { scenes, order } = withCollection("A", "B");
   for (let i = 0; i < 30; i++) {
     scenes.add(code(`S${i}`));
     scenes.update(`${code(`S${i}`)}\n`);
   }
   assert.deepEqual(order(), ["A", "B"]);
-  assert.equal(scenes.store.list.filter((s) => !s.collection).length, 20);
+  assert.equal(useScenes(EXAMPLES).store.list.filter((s) => !s.collection).length, 30);
 });
 
 test("removing from a collection keeps the scene; deleting the collection doesn't", () => {
@@ -232,4 +232,48 @@ test("a scene is named by its docstring until the user names it", async () => {
   scenes.update(code("A"));
   assert.equal(displayName(scenes.current()), "A");
   assert.equal(scene.name, "A");
+});
+
+test("deleting a scene can be undone, also in a collection", () => {
+  const { scenes, id, order } = withCollection("A", "B", "C");
+  const before = JSON.stringify(scenes.members(id));
+  const removed = scenes.remove(scenes.members(id)[1].id);
+  assert.deepEqual(order(), ["A", "C"]);
+  scenes.restore(removed);
+  scenes.restore(removed); // once is enough
+  assert.deepEqual(order(), ["A", "B", "C"]);
+  assert.equal(JSON.stringify(scenes.members(id)), before);
+  assert.deepEqual(order(useScenes(EXAMPLES)), ["A", "B", "C"]);
+  // The collection went in the meantime: the scene comes back on its own.
+  const again = scenes.remove(scenes.members(id)[0].id);
+  scenes.removeCollection(id);
+  scenes.restore(again);
+  assert.deepEqual(scenes.store.list.map((s) => [s.name, s.collection]), [["A", undefined]]);
+  assert.equal(scenes.remove("unknown"), null);
+});
+
+test("a scene from a link is not trusted, and the link opens the visitor's draft again", () => {
+  const scenes = useScenes(EXAMPLES);
+  const shared = { code: code("Shared"), title: "Look", selection: "Shared" };
+  const opened = scenes.openLink(shared);
+  assert.equal(opened.trusted, false);
+  assert.equal(opened.selection, "Shared");
+  scenes.update(code("Edited"));
+  scenes.add(code("Other"));
+  const draft = useScenes(EXAMPLES).openLink(shared);
+  assert.equal(draft.id, opened.id);
+  assert.equal(draft.name, "Edited");
+});
+
+test("a copy is the user's own, but as trusted as the original", () => {
+  const scenes = useScenes(EXAMPLES);
+  const copy = scenes.copy({ code: code("A"), title: "Mine", trusted: false }, first);
+  assert.equal(copy.origin, null);
+  assert.equal(copy.trusted, false);
+  assert.deepEqual({ ...copy.copied }, first);
+  scenes.trust(copy.id);
+  scenes.add(code("B"));
+  scenes.add(code("C"));
+  assert.ok(scenes.store.list.some((s) => s.id === copy.id), "stays without an edit");
+  assert.notEqual(scenes.openGist(first, code("A")).id, copy.id);
 });

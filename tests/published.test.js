@@ -54,6 +54,17 @@ test("a link that is not an answer to a submission changes nothing", () => {
   assert.equal(finishPublishing(`#gist=${GIST}`).gist, GIST); // a reload
 });
 
+test("a scene on its own, and a copy of the visitor's own gist", () => {
+  const single = { id: "s1", title: "MyScene", single: true };
+  assert.deepEqual(beginPublishing(single, [scenes[1]]).files.map((f) => f.name), ["my_scene.py"]);
+  const source = { gist: GIST, files: ["1_a.py", "README.md", "../odd.py", "ok but#odd.py"] };
+  const update = beginPublishing(collection, scenes, { source });
+  assert.equal(update.gist, GIST);
+  assert.deepEqual(update.previous, ["1_a.py", "README.md"]);
+  parseSubmission(JSON.stringify(update));
+  assert.equal(beginPublishing(collection, scenes).gist, null);
+});
+
 test("what can't be published says why", () => {
   assert.equal(publishProblem(collection, scenes), null);
   assert.match(publishProblem(collection, []), /Add a scene/);

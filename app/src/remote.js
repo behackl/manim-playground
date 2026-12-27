@@ -121,7 +121,7 @@ export function parseGithubUrl(text) {
   }
 }
 
-/** The playground's address for a source (relative to the site's base). */
+/** The playground's address for a gist or a file (relative to the site's base). */
 export function sourcePath(source) {
   const query = source.scene ? `?scene=${encodeURIComponent(source.scene)}` : "";
   const encode = (s) => s.split("/").map(encodeURIComponent).join("/");
@@ -132,8 +132,9 @@ export function sourcePath(source) {
   return `gh/#${encode(`${source.owner}/${source.repo}/${source.ref}/${source.path}`)}${query}`;
 }
 
-/** Where the source lives on GitHub, for a link back. */
+/** Where the source lives on GitHub, for a link back; null for a scene in a link (links.js). */
 export function sourceUrl(source) {
+  if (source.kind === "link") return null;
   if (source.kind === "gist") {
     const anchor = source.file ? `#file-${source.file.toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : "";
     const owner = source.owner ? `${source.owner}/` : "";
@@ -145,6 +146,7 @@ export function sourceUrl(source) {
 
 /** A short name for the source: "owner/repo: path" or "gist {id…}: file". */
 export function sourceLabel(source) {
+  if (source.kind === "link") return "a shared link";
   if (source.kind === "gist") {
     const revision = source.revision ? `@${source.revision.slice(0, 7)}` : "";
     return `gist ${source.id.slice(0, 7)}${revision}${source.file ? `: ${source.file}` : ""}`;

@@ -1,9 +1,11 @@
 <script setup>
 import { computed, ref } from "vue";
+import SceneLink from "./SceneLink.vue";
 import { sourcePath } from "./remote.js";
 
 const props = defineProps({
   source: { type: Object, required: true },
+  scene: { type: Object, default: null }, // the open one, with the visitor's edits
   pinned: Boolean,
   modified: Boolean,
   feedback: URL,
@@ -53,9 +55,11 @@ async function copy(field) {
       <h2 id="share-heading">Share {{ source.file ? "scene" : "collection" }}</h2>
       <button type="button" class="icon" aria-label="Close" @click="dialog.close()">×</button>
     </header>
-    <p v-if="modified"><strong>Original links only.</strong> Your local edits are not included.
-      <button type="button" class="link" @click="emit('download')">Download edited .py</button>
-    </p>
+    <template v-if="modified">
+      <SceneLink :scene="scene" label="Your version" />
+      <p>Or <button type="button" class="link" @click="emit('download')">download it as a .py file</button>.</p>
+      <h3>The original</h3>
+    </template>
     <p v-if="pinned">Viewing revision <code>{{ source.revision.slice(0, 7) }}</code>.</p>
     <form v-for="item in links" :key="item.title" class="row" @submit.prevent="copy($event.target.elements.link)">
       <label>{{ item.title }}
@@ -63,7 +67,7 @@ async function copy(field) {
       </label>
       <button type="submit" :aria-label="`Copy ${item.title.toLowerCase()} link`">Copy</button>
     </form>
-    <p>Latest follows changes on GitHub. A permanent link pins the source, not the playground runtime.</p>
+    <p v-if="source.kind === 'gist'">Latest follows changes on GitHub. A permanent link pins the source, not the playground runtime.</p>
     <form v-if="source.file" class="details" @submit.prevent="copy($event.target.elements.details)">
       <label>Scene details
         <textarea name="details" readonly rows="7" :value="details" @focus="$event.target.select()"></textarea>
@@ -84,6 +88,7 @@ dialog { margin: auto; padding: 18px; width: min(460px, calc(100vw - 24px)); bor
 dialog::backdrop { background: var(--backdrop); }
 header, .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 header h2 { font-weight: 700; font-size: 17px; }
+h3 { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 700; }
 .row { margin-top: 12px; align-items: flex-end; }
 label { font-weight: 600; min-width: 0; flex: 1; }
 a { display: block; margin-top: 12px; color: var(--accent); overflow-wrap: anywhere; text-decoration: underline; }

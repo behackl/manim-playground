@@ -56,6 +56,7 @@ pnpm test:python       # packet timing and checkpoints with desktop Manim
 pnpm test:examples     # runs every example in Chrome with WebGPU; needs pnpm dev
 pnpm test:collections  # Chrome with WebGPU and a mock gist; needs pnpm dev
 pnpm test:local-collections  # one's own collections in Chrome; needs pnpm dev
+pnpm test:share        # links, copies and undo in Chrome; starts its own server
 pnpm test:publish      # publishing to a mock GitHub in Chrome; starts its own server
 pnpm test:editor       # rerenders and editing in Chrome; needs pnpm dev
 pnpm test:parameters   # parameter controls in Chrome; needs pnpm dev
@@ -88,7 +89,8 @@ some Safari-only behaviour, so check Safari before deploying.
 |---|---|
 | `/manim/web/` | your scenes and the examples |
 | `/manim/web/gist/#{id}[/{file}]` | a GitHub gist; with several `.py` files, a list to pick from |
-| `/manim/web/published/` | the link, after publishing a collection |
+| `/manim/web/scene/#1{data}z` | a scene whose code is in the link itself |
+| `/manim/web/published/` | the link, after publishing a scene or collection |
 | `/manim/web/gh/#{owner}/{repo}/{ref}/{path}` | a `.py` file in a public repository |
 
 The gallery's "Open from GitHub" takes the URLs people copy (gist pages, `github.com/…/blob/…`,
@@ -128,8 +130,8 @@ The controls edit Python assignments in the editor. Hover over a control
 or focus it to highlight the corresponding line. Click its label to select
 the assigned value in the editor.
 Undo, local drafts and downloads use that same source.
-Share links still point to the original gist; use **Download edited .py**
-in Share to send the modified file. A shared file still needs a first Run.
+**Share** has a link with the values as you set them. A shared file still needs a
+first Run.
 
 Add a comment to a single top-level assignment per variable. All controls
 accept an optional `label="…"` keyword. Otherwise `surface_color` becomes
@@ -157,20 +159,38 @@ sample_x = 2          # @number(min=-6, max=6, step=0.1, label="Dot x-coordinate
 The editor parses these comments without running Python. Calls, computed
 expressions, duplicate assignments and malformed controls stay ordinary code.
 
+## Your scenes, and sharing them
+
+Your scenes are saved in this browser until you delete them. Unedited examples and
+new scenes make room for the next one. A deleted scene can be brought back with
+**Undo** until you close the list.
+
+**Share → Copy link** gives a link to the scene as it is now. The code is in the link
+(`scene/#1…`, compressed), so nobody needs an account and nothing is stored anywhere,
+but later changes need a new link. Most scenes make links of 400 to 1,000 characters;
+above 2,000 the dialog warns that some chat apps cut them. **Publish with GitHub**
+makes a short link that can be updated, as for collections below.
+
+**Make a copy** turns a scene or a whole collection you opened from a link into your
+own, with the changes you made. What you haven't run stays marked for review. If a
+copied collection was yours to begin with, for example on another computer, **Share →
+Update the original gist** publishes to the same link again; GitHub allows that only
+for your own gists.
+
 ## Your own collections
 
 **Open Scene → New collection** groups scenes in reading order. Add new scenes,
 your existing ones or `.py` files, and reorder them with the arrows. A scene is
 in at most one collection; removing it there moves it back to **Your scenes**.
 The description takes Markdown and LaTeX; published, it is the gist's `README.md`.
-Collections are saved in this browser, and unlike other scenes they are never
-dropped to make room for newer ones. With the playground open in several tabs,
+With the playground open in several tabs,
 each takes over the others' changes.
 
-**Publish** saves the collection as an unlisted gist in your GitHub account and
-gives you a link. Publishing again updates the same gist, so the link stays the
+**Share → Publish with GitHub** saves the collection as an unlisted gist in your GitHub
+account and gives you a link. With a scene open, Share offers both that scene and the
+whole collection. Publishing again updates the same gist, so the link stays the
 same; GitHub keeps the earlier versions. Files you added to the gist on GitHub
-stay. Deleting a collection here doesn't delete its gist. The button appears
+stay. Deleting a collection here doesn't delete its gist. Publishing is offered
 only in builds with a publish service (below).
 
 `collections/welcome/` is the source of the introduction to the playground: one file
@@ -310,7 +330,7 @@ HTML is shown as text, and images as links, so opening a collection contacts no
 other sites. Line breaks in docstrings are kept.
 
 Previous, Next and browser history keep the same Python session open. Edits
-stay in this browser, with the other recent scenes. **Show changes** compares
+stay in this browser, with your other scenes. **Show changes** compares
 the editor with the original without changing what runs. Reset restores the imported
 file; Undo brings back your edits. If the gist changes, its new revision opens
 separately. Look for older edits in **Open Scene**.

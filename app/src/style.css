@@ -77,6 +77,10 @@ dialog.gallery::backdrop { background: var(--backdrop); backdrop-filter: blur(2p
 .scene-open { flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; background: var(--surface); padding: 7px 11px; }
 .scene-open strong { font-size: 13px; }
 .scene-open.new-collection { justify-content: center; min-height: 52px; border-style: dashed; color: var(--accent); }
+.show-all { margin-top: 10px; font-size: 12.5px; }
+.undo { display: flex; gap: 12px; width: fit-content; margin-top: 10px; padding: 8px 14px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--surface); font-size: 13px; }
+.undo .link { font-weight: 650; text-decoration: underline; }
 .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
 .card { width: 100%; height: 100%; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px;
   padding: 0 0 11px; border-radius: 10px; overflow: hidden; text-align: left; background: var(--surface); }
@@ -242,6 +246,8 @@ dialog.gallery[open] { position: fixed; inset: 0; margin: auto; height: fit-cont
 .scene-meta code { font: 11px ui-monospace, monospace; }
 .dot { margin: 0 6px; color: var(--faint); }
 .scene-bar .menu { margin-left: auto; }
+.make-copy { flex: none; margin-left: auto; }
+.make-copy ~ :is(.share, .publish) { margin-left: 0; }
 .scene-bar .menu-items { left: auto; right: 0; }
 main { padding-top: 10px; }
 .scene-switch .narrow { display: none; }

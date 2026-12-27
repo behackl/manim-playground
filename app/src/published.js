@@ -30,16 +30,17 @@ function write(key, value) {
  * A gist's files. The scenes' names keep the reading order and say what is in
  * them: 2_follow_the_dot.py. The description is README.md, which GitHub shows too.
  * `title` and `scene` (the chosen class) go to pyproject.toml, if the code alone
- * would show readers something else.
+ * would show readers something else. A scene published on its own (`single`) needs
+ * no number.
  */
-export function collectionFiles({ description }, scenes) {
+export function collectionFiles({ description, single }, scenes) {
   const readme = description?.trim() ? [{ name: "README.md", content: description.trim() + "\n" }] : [];
   return [...readme, ...scenes.map((scene, i) => {
     const slug = displayName(scene).normalize("NFC").replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 60);
     const title = displayName(scene);
     return {
-      name: `${i + 1}_${slug || "scene"}.py`, content: scene.code,
+      name: `${single ? "" : `${i + 1}_`}${slug || "scene"}.py`, content: scene.code,
       ...(title !== scene.heading && { title }), ...(scene.selection && { scene: scene.selection }),
     };
   })];
@@ -50,11 +51,14 @@ export function publishProblem(collection, scenes) {
   if (!scenes.length) return "Add a scene first.";
   if (scenes.length > MAX_SCENES) return `A gist from here can have at most ${MAX_SCENES} scenes.`;
   const empty = scenes.find((scene) => !scene.code.trim());
-  if (empty) return `“${displayName(empty)}” is empty. Write some code or remove it from the collection.`;
+  if (empty) return `“${displayName(empty)}” is empty. Write some code${collection.single ? "" : " or remove it from the collection"}.`;
   const bytes = new TextEncoder().encode(JSON.stringify(collectionFiles(collection, scenes))).length;
-  if (bytes > MAX_BYTES) return `This collection is too large to publish (${Math.round(bytes / 1000)} kB of 480).`;
+  if (bytes > MAX_BYTES) return `This ${collection.single ? "scene" : "collection"} is too large to publish (${Math.round(bytes / 1000)} kB of 480).`;
   return null;
 }
+
+// The service refuses other names. Such a file of a copied gist stays as it is.
+const isServiceName = (name) => name === "README.md" || (name.length <= 120 && /^[\p{L}\p{N}_][\p{L}\p{N}_ .-]*\.py$/u.test(name));
 
 /** Tells whether a collection changed since it was published. Not for security (FNV-1a). */
 export function fingerprint(title, files) {
@@ -67,19 +71,21 @@ export function fingerprint(title, files) {
 
 /**
  * What the form sends to the service, remembered until the browser comes back.
- * `asNew` leaves the gist it was published as alone.
+ * `asNew` leaves the gist it was published as alone; `source` ({ gist, files }) is
+ * the one to update if this browser hasn't published it (GitHub refuses it unless
+ * it is the visitor's).
  */
-export function beginPublishing(collection, scenes, { asNew = false } = {}) {
+export function beginPublishing(collection, scenes, { asNew = false, source = null } = {}) {
   const files = collectionFiles(collection, scenes);
-  const known = asNew ? null : read(PUBLISHED)[collection.id];
+  const known = asNew ? null : read(PUBLISHED)[collection.id] ?? source;
   const ref = crypto.randomUUID();
   const publishing = Object.fromEntries(Object.entries(read(PUBLISHING)).filter(([, { at }]) => Date.now() - at < HOUR));
   publishing[ref] = {
     collection: collection.id, title: collection.title, files: files.map((file) => file.name),
-    print: fingerprint(collection.title, files), at: Date.now(),
+    print: fingerprint(collection.title, files), at: Date.now(), update: known?.gist ?? null,
   };
   write(PUBLISHING, publishing);
-  return { version: 1, ref, title: collection.title, gist: known?.gist ?? null, previous: known?.files ?? [], files };
+  return { version: 1, ref, title: collection.title, gist: known?.gist ?? null, previous: (known?.files ?? []).filter(isServiceName), files };
 }
 
 /** On published/: the record of what was just published, or null for any other link. */
@@ -95,8 +101,8 @@ export function finishPublishing(hash) {
     // Reloading the page.
     return Object.values(published).find((record) => record.gist === gist) ?? null;
   }
-  const { collection, title, files, print } = publishing[ref];
-  const record = { gist, owner, title, files, print, at: Date.now(), updated: published[collection]?.gist === gist };
+  const { collection, title, files, print, update } = publishing[ref];
+  const record = { gist, owner, title, files, print, at: Date.now(), updated: update === gist };
   delete publishing[ref];
   try {
     write(PUBLISHED, { ...published, [collection]: record });
