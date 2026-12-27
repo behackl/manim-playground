@@ -109,7 +109,7 @@ async function copy(event) {
 </template>
 
 <style scoped>
-.publish { flex: none; margin-left: auto; }
+.publish { flex: none; }
 h3 { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
 .dot-changed { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
 dialog { margin: auto; padding: 18px; width: min(460px, calc(100vw - 24px)); border: 1px solid var(--line);

@@ -59,6 +59,14 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), "Undo");
   await page.keyboard.press("Enter");
   assert.equal((await titles()).at(-1), "Solving an equation");
+  // The example's own bar: its actions stand together at the right end.
+  await page.locator(".collection-view .open", { hasText: "Solving an equation" }).click();
+  await status("Equations");
+  const actions = await page.locator(".scene-actions > *").evaluateAll((all) => all.filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().toJSON()));
+  assert.equal(actions.length, 2); // Share and the menu
+  assert.ok(actions[1].left - actions[0].right < 16, "a gap between the actions");
+  assert.ok(await page.locator(".scene-bar").evaluate((e) => e.getBoundingClientRect().right) - actions[1].right < 30);
+  await button("All scenes").click();
   await button("More for Solving an equation").click();
   await screenshot("own-menu");
   await page.getByRole("menuitem", { name: "Move out" }).click();

@@ -85,7 +85,7 @@ async function copy(field) {
 </template>
 
 <style scoped>
-.share { flex: none; margin-left: auto; }
+.share { flex: none; }
 dialog { margin: auto; padding: 18px; width: min(460px, calc(100vw - 24px)); border: 1px solid var(--line);
   border-radius: 12px; background: var(--surface); color: var(--text); font-size: 13px; }
 dialog::backdrop { background: var(--backdrop); }

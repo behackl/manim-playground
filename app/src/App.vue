@@ -774,15 +774,19 @@ addEventListener("popstate", onAddressChange);
       {{ collectionScenes.length }} {{ collectionScenes.length === 1 ? "scene" : "scenes" }}<span class="dot">·</span>
       <span aria-live="polite">{{ draftNote }}</span>
     </span>
-    <Publish :key="collection.id" :collection="collection" :scenes="collectionScenes"
-             :record="published.records[collection.id]" />
+    <div class="scene-actions">
+      <Publish :key="collection.id" :collection="collection" :scenes="collectionScenes"
+               :record="published.records[collection.id]" />
+    </div>
   </div>
   <div v-else-if="picking" class="scene-bar" tabindex="-1" role="group" aria-label="Shared scenes">
     <h2 class="scene-name">{{ remote.state === "choose" ? remote.gist.description || "Choose a scene" : source === "link" ? "Shared scene" : "Open from GitHub" }}</h2>
-    <button v-if="remote.gist" type="button" class="make-copy" title="Your own version of all scenes, to change and share"
-            @click="copyCollection">Make a copy</button>
-    <Share v-if="remote.gist" :source="{ kind: 'gist', id: remote.gist.id, revision: remote.gist.revision }"
-           :pinned="remote.gist.pinned" :feedback="remote.gist.feedback" />
+    <div class="scene-actions">
+      <button v-if="remote.gist" type="button" class="make-copy" title="Your own version of all scenes, to change and share"
+              @click="copyCollection">Make a copy</button>
+      <Share v-if="remote.gist" :source="{ kind: 'gist', id: remote.gist.id, revision: remote.gist.revision }"
+             :pinned="remote.gist.pinned" :feedback="remote.gist.feedback" />
+    </div>
   </div>
   <div v-else class="scene-bar" tabindex="-1" role="group" :aria-label="`Scene: ${displayName(scene)}`">
     <form v-if="renaming" class="rename" @submit.prevent="finishRename(true)">
@@ -802,28 +806,30 @@ addEventListener("popstate", onAddressChange);
       <template v-if="scene && displayName(scene) !== (selection || scene.name)">class <code>{{ selection || scene.name }}</code><span class="dot">·</span></template>
       <span aria-live="polite">{{ draftNote }}</span>
     </span>
-    <button v-if="origin && !collection" type="button" class="make-copy" title="Your own version, to change, name and share"
-            @click="copyScene">Make a copy</button>
-    <Share v-if="origin && origin.kind !== 'link' && !collection" :key="scene.id" :source="shareSource" :scene="scene" :pinned="remote?.gist?.pinned"
-           :modified="modified" :feedback="remote?.gist?.feedback" :renderer="!!stage" @download="downloadCode"
-           :position="shownSource !== null && !playback?.live ? playback.position : null" />
-    <Publish v-if="collection" :key="collection.id" :collection="collection" :scenes="collectionScenes" :scene="scene"
-             :record="published.records[collection.id]" />
-    <select v-if="ownScene && !origin" class="collect" aria-label="Add this scene to a collection" @change="collect">
-      <option value="">Add to collection…</option>
-      <option v-for="item in scenes.store.collections" :key="item.id" :value="item.id">{{ item.title }}</option>
-      <option value="new">+ New collection</option>
-    </select>
-    <Publish v-if="ownScene" :key="scene.id" :collection="ownScene" :scenes="[scene]" :scene="scene"
-             :record="published.records[scene.id]" :gist="!origin" />
-    <div v-if="example" class="menu">
-      <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
-              :aria-expanded="openMenu === 'scene'" @click="toggleMenu('scene')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
-      </button>
-      <div v-if="openMenu === 'scene'" class="menu-items" role="menu">
-        <button type="button" role="menuitem" :disabled="!changedFromExample"
-                @click="restoreExample">Restore the original example</button>
+    <div class="scene-actions">
+      <button v-if="origin && !collection" type="button" class="make-copy" title="Your own version, to change, name and share"
+              @click="copyScene">Make a copy</button>
+      <Share v-if="origin && origin.kind !== 'link' && !collection" :key="scene.id" :source="shareSource" :scene="scene" :pinned="remote?.gist?.pinned"
+             :modified="modified" :feedback="remote?.gist?.feedback" :renderer="!!stage" @download="downloadCode"
+             :position="shownSource !== null && !playback?.live ? playback.position : null" />
+      <Publish v-if="collection" :key="collection.id" :collection="collection" :scenes="collectionScenes" :scene="scene"
+               :record="published.records[collection.id]" />
+      <select v-if="ownScene && !origin" class="collect" aria-label="Add this scene to a collection" @change="collect">
+        <option value="">Add to collection…</option>
+        <option v-for="item in scenes.store.collections" :key="item.id" :value="item.id">{{ item.title }}</option>
+        <option value="new">+ New collection</option>
+      </select>
+      <Publish v-if="ownScene" :key="scene.id" :collection="ownScene" :scenes="[scene]" :scene="scene"
+               :record="published.records[scene.id]" :gist="!origin" />
+      <div v-if="example" class="menu">
+        <button type="button" class="icon" aria-label="More" aria-haspopup="menu"
+                :aria-expanded="openMenu === 'scene'" @click="toggleMenu('scene')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
+        </button>
+        <div v-if="openMenu === 'scene'" class="menu-items" role="menu">
+          <button type="button" role="menuitem" :disabled="!changedFromExample"
+                  @click="restoreExample">Restore the original example</button>
+        </div>
       </div>
     </div>
   </div>
