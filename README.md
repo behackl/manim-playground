@@ -365,6 +365,9 @@ pnpm deploy          # build, then a dry run: what would change on the server
 pnpm deploy --go     # build and copy dist/ to behackl.dev/manim/web/
 ```
 
+Link previews (Open Graph tags) are in `vite.config.js`. Their picture,
+`app/public/preview.png`, is a 1200×630 screenshot of `scripts/preview-card.html`.
+
 The server directory gets exactly `dist/`: files that aren't in it are
 deleted. `DEPLOY_TARGET` overrides the rsync target.
 

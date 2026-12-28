@@ -65,6 +65,38 @@ function mathjaxBundle() {
   };
 }
 
+// What link previews (Discord, Bluesky, LinkedIn, …) show. Their servers never see
+// what follows the # of a link, so every scene has the same preview. No og:url:
+// services that link to it instead of the shared address would lose the scene.
+const PREVIEWS = {
+  "/index.html": ["Manim Playground", "Write, render and share math animations in your browser. Nothing to install."],
+  "/scene/index.html": ["A Manim scene", "Open it to see its code, watch the animation and change it, right in your browser."],
+  "/limits/index.html": ["What works in the browser", "What Manim Playground can do, and what it can’t do yet."],
+  "/gist/index.html": ["A collection of Manim scenes", "Open it to watch the animations, read their code and change them, right in your browser."],
+};
+PREVIEWS["/gh/index.html"] = PREVIEWS["/gist/index.html"];
+
+function linkPreviews() {
+  const image = "https://behackl.dev/manim/web/preview.png"; // has to be a whole address
+  return {
+    name: "link-previews",
+    transformIndexHtml(html, { path }) {
+      if (!PREVIEWS[path]) return;
+      const [title, description] = PREVIEWS[path];
+      const tag = (attrs) => ({ tag: "meta", attrs, injectTo: "head" });
+      const og = (property, content) => tag({ property: `og:${property}`, content });
+      return [
+        tag({ name: "description", content: description }),
+        og("type", "website"), og("site_name", "Manim Playground"),
+        og("title", title), og("description", description),
+        og("image", image), og("image:width", "1200"), og("image:height", "630"),
+        og("image:alt", "Manim Playground: a star, drawn by rotating circles"),
+        tag({ name: "twitter:card", content: "summary_large_image" }),
+      ];
+    },
+  };
+}
+
 // A multi-page build: every route is a real directory with an index.html,
 // and its data follows in the hash, so the server needs no routing rules.
 export default defineConfig({
@@ -77,7 +109,7 @@ export default defineConfig({
       revision(resolve(import.meta.dirname, "vendor/manim")) + " (checkout)"),
   },
   base: "/manim/web/",
-  plugins: [vue(), tailwindcss(), mathjaxBundle()],
+  plugins: [vue(), tailwindcss(), mathjaxBundle(), linkPreviews()],
   optimizeDeps: {
     // Pyodide loads its runtime from indexURL itself; pre-bundling breaks that.
     exclude: ["pyodide"],
