@@ -60,6 +60,7 @@ pnpm test:features     # Manim features the limits page promises or rules out; n
 pnpm test:share        # links, copies and undo in Chrome; starts its own server
 pnpm test:publish      # publishing to a mock GitHub in Chrome; starts its own server
 pnpm test:editor       # rerenders and editing in Chrome; needs pnpm dev
+pnpm test:progress     # how far a render is, in Chrome; needs pnpm dev
 pnpm test:parameters   # parameter controls in Chrome; needs pnpm dev
 ```
 
@@ -110,6 +111,10 @@ Hover over a Python name for documentation, or place the cursor on it and
 press **F1** or the book button beside **Code**. While editing a call, the
 current parameter is highlighted. **Escape** dismisses the hint. These lookups
 use Jedi in the Python worker and may be unavailable while a scene renders.
+
+While a scene renders, the page shows how many seconds of the animation are done
+and which one it is at. How long a scene will be is only known at its end,
+so there is a bar from the second time on, measured by the last length.
 
 Rerunning a scene keeps the current time and whether it was playing or paused.
 After the first time, enable **Render on change** to rerender after a pause in

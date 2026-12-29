@@ -21,6 +21,7 @@ export async function createStage(canvas, python, { onError }) {
     loop: true,
     live: false,
     building: false,
+    progress: null, // of the build: { seconds, play, animations } (python.js)
     exporting: false,
     stalled: false, // interactive mode waits too long for Python (an endless handler?)
     canSeek: false,
@@ -273,7 +274,8 @@ export async function createStage(canvas, python, { onError }) {
     try {
       const checkpoint = typeof player.reset_stream === "function" ? 60 : 0;
       const result = await python.run(code, { ...SIZE, sceneName, checkpointEvery: checkpoint },
-                                      (bytes) => { if (bytes) collected.push(bytes); else collected.length = 0; });
+                                      (bytes) => { if (bytes) collected.push(bytes); else { collected.length = 0; state.progress = null; } },
+                                      (progress) => { state.progress = progress; });
       if (current !== generation || !applicable()) return null;
       if (result.error) {
         fail(result.error);
@@ -310,6 +312,7 @@ export async function createStage(canvas, python, { onError }) {
       return null;
     } finally {
       state.building = false;
+      state.progress = null;
       updateSeek();
     }
   }

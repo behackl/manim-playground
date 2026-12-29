@@ -20,6 +20,7 @@
     "test:features": "node tests/features.js",
     "test:share": "node tests/share.js",
     "test:editor": "node tests/editor.js",
+    "test:progress": "node tests/progress.js",
     "test:parameters": "node tests/parameters.js",
     "thumbnails": "node tests/examples.js --thumbnails",
     "deploy": "sh scripts/deploy.sh"

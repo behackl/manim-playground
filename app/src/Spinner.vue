@@ -1,11 +1,12 @@
 <script setup>
 // The logo's three shapes, placed as in manim's ManimBanner; every cycle they
 // fly apart, turn once around their own centres, and settle back into place.
-defineProps({ label: { type: String, default: "" } });
+// `progress`, below the label: { text, share }, the share done (0 to 1) if known.
+defineProps({ label: { type: String, default: "" }, progress: { type: Object, default: null } });
 </script>
 
 <template>
-  <div class="spinner" role="status">
+  <div class="spinner">
     <!-- ManimBanner's shapes (manim units ×10, y down): triangle behind,
          square, circle in front. The viewBox leaves room to fly out. -->
     <svg viewBox="-12 -12 62.66 54" aria-hidden="true">
@@ -13,11 +14,20 @@ defineProps({ label: { type: String, default: "" } });
       <g class="shape square"><path d="M10 0h20v20H10z" fill="#454866" /></g>
       <g class="shape circle"><circle cx="10" cy="20" r="10" fill="#81b29a" /></g>
     </svg>
-    <span v-if="label">{{ label }}</span>
+    <span v-if="label" role="status">{{ label }}</span>
+    <div v-if="progress?.share != null" class="progress" role="progressbar" aria-label="Rendered so far"
+         aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(100 * progress.share)">
+      <i :style="{ width: `${100 * progress.share}%` }"></i>
+    </div>
+    <span v-if="progress" class="progress-text">{{ progress.text }}</span>
   </div>
 </template>
 
 <style scoped>
+.progress { width: min(240px, 60%); height: 8px; overflow: hidden; border-radius: 100px; background: #000000a0;
+  box-shadow: 0 0 0 1px #ffffff40; }
+.progress i { display: block; height: 100%; border-radius: inherit; background: var(--sage); transition: width 0.15s linear; }
+.progress-text { font-variant-numeric: tabular-nums; }
 .shape {
   transform-box: fill-box;
   transform-origin: center;

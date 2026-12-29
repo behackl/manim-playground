@@ -214,6 +214,7 @@ export function useScenes(examples) {
     const scene = current();
     if (!scene || scene.selection === name) return;
     scene.selection = name;
+    delete scene.duration;
     scene.pristine = false;
     if (scene.origin) scene.trusted = false;
     save();
@@ -224,6 +225,14 @@ export function useScenes(examples) {
     const scene = store.list.find((s) => s.id === id);
     if (!scene || scene.trusted) return;
     scene.trusted = true;
+    save();
+  }
+
+  /** How long it was when last rendered, in seconds: what to expect of the next time. */
+  function rendered(id, duration) {
+    const scene = store.list.find((s) => s.id === id);
+    if (!scene || scene.duration === duration) return;
+    scene.duration = duration;
     save();
   }
 
@@ -324,7 +333,7 @@ export function useScenes(examples) {
   }
 
   return {
-    store, state, current, add, open, openGist, openLink, draftOf, copy, update, remove, restore, trust, rename, select, sync,
+    store, state, current, add, open, openGist, openLink, draftOf, copy, update, remove, restore, trust, rendered, rename, select, sync,
     collection, members, addCollection, renameCollection, describe, moveTo, reorder, removeCollection,
   };
 }

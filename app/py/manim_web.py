@@ -3,7 +3,8 @@
 ``run(code, scene_name, sink)`` executes ``code``, renders the scene with a
 renderer that writes each frame as a render packet (``manim.renderer.wgpu.wire``)
 and passes it to ``sink(packet_bytes)``. The result includes a scene timeline and
-a mapping from logical scene frames to packets.
+a mapping from logical scene frames to packets. ``on_progress`` hears how far the
+scene is; how long it will be, nobody knows before it is done.
 
 The scene renders with ``dry_run`` output (no video file, no av), and a listener
 asks for every frame of every play, so the renderer is called once per frame.
@@ -135,6 +136,34 @@ class _CaptureFrames(_RunListener):
         del self.spans[self._play_start :]
 
 
+class _ReportProgress(_RunListener):
+    """Tell ``report(seconds, number, animations)`` where the run is: the scene
+    time rendered so far, the number of the current play or wait (from 1), and the
+    class names of its animations, separated by spaces. At most ten times a second.
+    """
+
+    INTERVAL = 0.1
+
+    def __init__(self, report: Callable[[float, int, str], None], rate: float) -> None:
+        self.report = report
+        self.rate = rate
+        self._last = float("-inf")
+
+    def _tell(self, play: _Play, frames: int) -> None:
+        now = time.perf_counter()
+        if now - self._last < self.INTERVAL:
+            return
+        self._last = now
+        names = " ".join(type(animation).__name__ for animation in play.animations)
+        self.report(frames / self.rate, play.index + 1, names)
+
+    def play_started(self, play: _Play) -> None:
+        self._tell(play, play.first_frame)
+
+    def frame(self, frame: _Frame) -> None:
+        self._tell(frame.play, frame.index)
+
+
 def run(
     code: str,
     scene_name: str | None,
@@ -143,6 +172,7 @@ def run(
     height: int = 540,
     frame_rate: int = 30,
     checkpoint_every: int = 60,
+    on_progress: Callable[[float, int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Render the scene ``scene_name`` (the last one if None) of ``code``;
     every frame's packet goes to ``sink``. Returns a summary, or the error.
@@ -181,6 +211,8 @@ def run(
             renderer = scene.renderer
             frames = _CaptureFrames(renderer)
             manager._add_listener(frames)
+            if on_progress is not None:
+                manager._add_listener(_ReportProgress(on_progress, frame_rate))
             manager.capture_timeline = True
             scene.render()
         global _last_scene

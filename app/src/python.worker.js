@@ -3,8 +3,8 @@
 //
 // Messages from the page: { id, type, ...arguments }; answers: { id, result }
 // or { id, error }. Unasked: { type: "status", text }, { type: "names", names }
-// (manim's names, for completion before Jedi), and { type: "packet", id, bytes }
-// for every frame of a run.
+// (manim's names, for completion before Jedi), { type: "packet", id, bytes }
+// for every frame of a run, and { type: "progress", id, ... } on how far it is.
 import { loadPyodide, version } from "pyodide";
 import helpSource from "./help.py?raw";
 
@@ -177,8 +177,11 @@ const handlers = {
       packet.destroy?.();
       post({ type: "packet", id, bytes }, [bytes.buffer]);
     });
+    pyodide.globals.set("_progress", (seconds, play, animations) => {
+      post({ type: "progress", id, seconds, play, animations: animations ? animations.split(" ") : [] });
+    });
     const runOnce = () => toJs(pyodide.runPython(
-      `manim_web.run(_code, _scene_name or None, _sink, ${width}, ${height}, ${frameRate}, ${checkpointEvery})`));
+      `manim_web.run(_code, _scene_name or None, _sink, ${width}, ${height}, ${frameRate}, ${checkpointEvery}, _progress)`));
     let result = runOnce();
     if (result.error?.includes(MATH_MISSING)) {
       // The scene typesets math after all (axis numbers, a DecimalNumber, ...).

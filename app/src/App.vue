@@ -16,6 +16,7 @@ import { Stopped, startPython } from "./python.js";
 import { SIZE, createStage } from "./stage.js";
 import { encodeVideo, videoFormat } from "./video.js";
 import { setTheme, themeChoice } from "./theme.js";
+import { animationLabel } from "./timeline.js";
 import Collection from "./Collection.vue";
 import CollectionNav from "./CollectionNav.vue";
 import Gallery from "./Gallery.vue";
@@ -577,6 +578,7 @@ async function run({ interactive = false, unasked = false } = {}) {
   });
   if (restarting.value) return;
   if (built) {
+    if (source === code.value) scenes.rendered(scene.value.id, playback.value.timeline.duration);
     // A successful build without frames must not uncover the old canvas.
     shownSource.value = playback.value.canSeek || playback.value.live ? source : null;
     if (playback.value.live) await nextTick(() => canvas.value?.focus({ preventScroll: true }));
@@ -608,6 +610,20 @@ const spinner = computed(() => {
   if (restarting.value) return "Restarting Python…";
   if (playback.value?.stalled) return "The scene is not answering…";
   return "Rendering…";
+});
+// How far a build is. The length of a scene is only known at its end, so what to
+// expect is how long it was the last time, as long as it isn't longer now.
+const progress = computed(() => {
+  const done = playback.value?.building && playback.value.progress;
+  if (!done || restarting.value) return null;
+  const expected = scene.value?.duration;
+  if (!expected || done.seconds > expected) return { text: `${done.seconds.toFixed(1)} s of animation so far` };
+  return { share: done.seconds / expected, text: `${done.seconds.toFixed(1)} of about ${expected.toFixed(1)} s` };
+});
+watch(() => playback.value?.progress, (done) => {
+  if (!done || statusState.value !== "building" || restarting.value) return;
+  const names = done.animations.map(animationLabel).join(" + ");
+  setStatus("building", `Rendering · animation ${done.play}${names ? `: ${names}` : ""}`);
 });
 const canStop = computed(() => playback.value?.building || playback.value?.stalled);
 async function stop() {
@@ -967,7 +983,7 @@ addEventListener("popstate", onAddressChange);
           <button type="button" class="link" aria-label="Render the current version"
                   :disabled="!!invalidSelection" @click="run()">Render</button>
         </p>
-        <Transition name="fade"><Spinner v-if="spinner" :label="spinner" /></Transition>
+        <Transition name="fade"><Spinner v-if="spinner" :label="spinner" :progress="progress" /></Transition>
         <div v-if="firstRun && !spinner" class="first-run">
           <div>
             <h3>{{ displayName(scene) }}</h3>
@@ -1016,7 +1032,7 @@ addEventListener("popstate", onAddressChange);
       </div>
       <Timeline :timeline="playback?.timeline" :position="playback?.position ?? 0"
                 :enabled="!!playback?.canSeek" @seek="stage.seek($event)" />
-      <div class="status-line" :data-state="statusState" :aria-live="firstRun ? 'polite' : 'off'">
+      <div class="status-line" :data-state="statusState" :aria-live="firstRun && !progress ? 'polite' : 'off'">
         <span class="lamp" aria-hidden="true"></span><span id="status" :title="statusState === 'ready' ? playback?.details : null">{{ statusText }}</span>
       </div>
       <div class="sr-only" role="status">{{ announcement }}</div>

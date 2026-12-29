@@ -11,10 +11,10 @@ export class Stopped extends Error {
 
 /**
  * Starts Python. `status(text)` gets progress messages while it loads (again
- * after a stop); `progress(text)` what a run is doing besides running (loading
+ * after a stop); `note(text)` what a run is doing besides running (loading
  * MathJax). `await python.ready` before the first call.
  */
-export function startPython(status, progress = () => {}) {
+export function startPython(status, note = () => {}) {
   let worker, pending, nextId = 0, running = 0;
   const python = { ready: null };
 
@@ -34,7 +34,7 @@ export function startPython(status, progress = () => {}) {
       const call = pending.get(data.id);
       if (!call) return;
       if (data.type === "packet") return call.onPacket?.(data.bytes);
-      if (data.type === "progress") return progress(data.text);
+      if (data.type === "progress") return "text" in data ? note(data.text) : call.onProgress?.(data);
       pending.delete(data.id);
       if ("error" in data) call.reject(new Error(data.error));
       else call.resolve(data.result);
@@ -48,10 +48,10 @@ export function startPython(status, progress = () => {}) {
     call("ready").then(loaded, failed);
   }
 
-  function call(type, args = {}, onPacket = null) {
+  function call(type, args = {}, listeners = {}) {
     const id = nextId++;
     return new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject, onPacket });
+      pending.set(id, { resolve, reject, ...listeners });
       worker.postMessage({ id, type, ...args });
     });
   }
@@ -59,11 +59,13 @@ export function startPython(status, progress = () => {}) {
   /**
    * Renders the last scene in `code`; `onPacket(bytes)` gets every frame's
    * packet, and null when the run starts over (the packets so far are void).
+   * `onProgress({ seconds, play, animations })`: the scene time rendered so
+   * far, and which play or wait call it is at.
    */
-  python.run = async (code, options, onPacket) => {
+  python.run = async (code, options, onPacket, onProgress) => {
     running++;
     try {
-      return await call("run", { code, ...options }, onPacket);
+      return await call("run", { code, ...options }, { onPacket, onProgress });
     } finally {
       running--;
     }
