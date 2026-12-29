@@ -16,8 +16,8 @@ const t0 = performance.now();
 const mark = (what) => console.info(`[python] ${what}: ${((performance.now() - t0) / 1000).toFixed(2)} s`);
 const status = (text) => { mark(text); post({ type: "status", text }); };
 
-async function fetchBytes(path) {
-  const response = await fetch(new URL(path, base));
+async function fetchBytes(path, options) {
+  const response = await fetch(new URL(path, base), options);
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -76,13 +76,16 @@ let live = null, liveFrame = null;
 
 async function load() {
   // Everything that doesn't need Python starts at once.
-  const artifacts = fetch(new URL("artifacts.json", base)).then((r) => r.json());
+  // These two keep their names when they change: ask the server whether the
+  // browser's copies are still those that belong to this version of the page.
+  const current = { cache: "no-cache" };
+  const artifacts = fetch(new URL("artifacts.json", base), current).then((r) => r.json());
   // Pyodide's package list (it fetches it too; the browser's cache serves both).
   const lockfile = fetch(PYODIDE_CDN + "pyodide-lock.json").then((r) => r.json());
   const files = (async () => {
     const { wheel } = await artifacts;
     const [zip, wheelBytes, ...fonts] = await Promise.all([
-      fetchBytes("manim-src.zip"), fetchBytes(wheel),
+      fetchBytes("manim-src.zip", current), fetchBytes(wheel),
       fetchBytes("fonts/Inter.ttf"), fetchBytes("fonts/Inter-Italic.ttf"),
     ]);
     return { zip, wheel, wheelBytes, fonts };
