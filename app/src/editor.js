@@ -119,6 +119,10 @@ const theme = [
     },
     ".cm-completionDetail": { color: "var(--dim)" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--raised)", borderColor: "var(--line)", color: "var(--dim)" },
+    ".cm-fat-cursor": { background: "var(--accent) !important", color: "var(--on-accent) !important" },
+    "&:not(.cm-focused) .cm-fat-cursor": { background: "none !important", outline: "1px solid var(--accent) !important" },
+    ".cm-panels": { color: "var(--text)", backgroundColor: "var(--raised)" },
+    ".cm-panels-bottom": { borderTop: "1px solid var(--line)" },
     ".cm-run-error-line": { backgroundColor: "color-mix(in srgb, var(--error) 11%, transparent)", boxShadow: "inset 3px 0 0 var(--error)" },
     ".cm-run-error-caret": { borderBottom: "2px solid var(--error)" },
     ".cm-run-error": {
@@ -142,8 +146,12 @@ const theme = [
   ])),
 ];
 
-export function createEditor(parent, { doc, onChange, onRun }) {
+/** `onSave` is for Vim's `:w`. */
+export function createEditor(parent, { doc, onChange, onRun, onSave }) {
   const diff = new Compartment();
+  // What the user can set (settings.js). A new document starts with it too.
+  const keys = new Compartment(), wrapping = new Compartment();
+  let current = { keys: [], wrap: [] };
   const help = editorHelp(completion);
   const extensions = [
     help.extension, basicSetup, python(), diff.of([]),
@@ -162,14 +170,31 @@ export function createEditor(parent, { doc, onChange, onRun }) {
     indentUnit.of("    "),
     pythonLanguage.data.of({ autocomplete: complete }),
     errorField, parameterLine,
+    // Escape, then Tab leaves the editor, also where Vim handles Escape.
+    Prec.highest(EditorView.domEventObservers({
+      keydown: (event, view) => { if (event.key === "Escape") view.setTabFocusMode(2000); },
+    })),
     // basicSetup also binds Mod-Enter (insert a blank line). Run takes priority.
     Prec.high(keymap.of([{ key: "Mod-Enter", run: () => { onRun(); return true; } }])),
   ];
   const state = (text) => EditorState.create({
-    doc: text, extensions: [...extensions, theme],
+    // Vim has to come before all other keys.
+    doc: text, extensions: [keys.of(current.keys), wrapping.of(current.wrap), ...extensions, theme],
   });
   const view = new EditorView({ state: state(doc), parent });
+  let wanted = "standard";
   return {
+    /** Follows the settings (settings.js), keeping the document, its history and the selection. */
+    async configure({ keys: name, wrap }) {
+      wanted = name;
+      current.wrap = wrap ? EditorView.lineWrapping : [];
+      view.dispatch({ effects: wrapping.reconfigure(current.wrap) });
+      view.requestMeasure(); // the text size may be another one
+      const extension = name === "vim" ? (await import("./vim.js")).vimKeys(onSave) : [];
+      if (wanted !== name) return; // changed again while Vim was loading
+      current.keys = extension;
+      view.dispatch({ effects: keys.reconfigure(extension) });
+    },
     /** Replaces the document with a fresh history (Undo must not cross examples). */
     load(text, foldLine) {
       view.setState(state(text));

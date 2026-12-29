@@ -17,12 +17,14 @@ import { SIZE, createStage } from "./stage.js";
 import { encodeVideo, videoFormat } from "./video.js";
 import { setTheme, themeChoice } from "./theme.js";
 import { animationLabel } from "./timeline.js";
+import { useSettings } from "./settings.js";
 import Collection from "./Collection.vue";
 import CollectionNav from "./CollectionNav.vue";
 import Gallery from "./Gallery.vue";
 import Markdown from "./Markdown.vue";
 import Parameters from "./Parameters.vue";
 import Publish from "./Publish.vue";
+import Settings from "./Settings.vue";
 import Share from "./Share.vue";
 import Spinner from "./Spinner.vue";
 import Timeline from "./Timeline.vue";
@@ -75,8 +77,18 @@ const importing = props.source !== "examples";
 const code = ref(scenes.current().code);
 const shownSource = ref(null);
 const gallery = ref(null);
-const openMenu = ref(null); // "scene" or "download"
+const openMenu = ref(null); // "scene", "download", "settings", ...
 let editor = null;
+const { settings, sync: syncSettings } = useSettings();
+const configureEditor = () => editor?.configure(settings).catch((error) => {
+  // The chunk with Vim's keys could not be loaded.
+  console.error(error);
+  settings.keys = "standard";
+  announcement.value = "Could not load the key bindings.";
+});
+watch(settings, configureEditor, { flush: "post" });
+addEventListener("storage", syncSettings);
+onBeforeUnmount(() => removeEventListener("storage", syncSettings));
 
 const scene = computed(() => scenes.store.list.find((s) => s.id === scenes.store.current));
 const candidates = computed(() => sceneClasses(code.value));
@@ -297,6 +309,7 @@ function finishRename(keep) {
 // Keyboard: Mod+O opens the gallery, Mod+Shift+N a new scene (Mod+N is the
 // browser's new window). Not while typing in a text field other than the editor.
 function onShortcut(e) {
+  if (e.defaultPrevented) return; // the editor used it (Vim's Ctrl+O)
   if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
   const inField = e.target.closest?.("input, textarea, select") && !e.target.closest(".cm-editor");
   if (inField) return;
@@ -678,7 +691,10 @@ onBeforeUnmount(() => {
 onMounted(async () => {
   editor = createEditor(editorEl.value, {
     doc: code.value, onChange: onEdit, onRun: () => run(),
+    // Who saves out of habit has not asked to run a stranger's code.
+    onSave: () => { if (review.value) setStatus("ready", "Press Render to run this scene"); else run(); },
   });
+  configureEditor();
   document.addEventListener("click", closeMenu);
   document.addEventListener("keydown", closeMenu);
   document.addEventListener("keydown", onShortcut);
@@ -861,6 +877,7 @@ addEventListener("popstate", onAddressChange);
               <path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14" />
             </svg>
           </button>
+          <Settings v-if="!picking" :settings="settings" :open="openMenu === 'settings'" @toggle="toggleMenu('settings')" />
         </div>
         <label v-if="!picking && !playback?.live" class="toggle auto-run"
                :title="autoRunReady ? 'Renders again shortly after you change something' : 'Press Render once first'">
@@ -946,7 +963,7 @@ addEventListener("popstate", onAddressChange);
       <Parameters v-if="!picking" :key="`params-${scene.id}`" :source="code" :revision="editRevision"
                   @highlight="editor.highlightParameter($event)" @jump="editor.goToParameter($event)"
                   @edit="(field, insert) => editor.parameter(field, insert)" />
-      <div id="editor" ref="editorEl" v-show="!picking"></div>
+      <div id="editor" ref="editorEl" v-show="!picking" :style="{ '--text-size': `${settings.textSize}px` }"></div>
       <span class="sr-only" id="editor-tab">Tab completes or indents. Press Escape then Tab to leave the editor.</span>
       <div class="editor-foot">
         <span class="shortcut"><kbd>{{ runKey }}</kbd> render<span class="dot">·</span><kbd>{{ modKey }}O</kbd> open<span class="dot">·</span><kbd>{{ modKey }}⇧N</kbd> new<span class="dot">·</span><kbd>Esc</kbd> then <kbd>Tab</kbd> leave editor</span>

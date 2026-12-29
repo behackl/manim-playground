@@ -61,6 +61,7 @@ pnpm test:share        # links, copies and undo in Chrome; starts its own server
 pnpm test:publish      # publishing to a mock GitHub in Chrome; starts its own server
 pnpm test:editor       # rerenders and editing in Chrome; needs pnpm dev
 pnpm test:progress     # how far a render is, in Chrome; needs pnpm dev
+pnpm test:settings     # Vim's keys and the editor's other settings in Chrome; needs pnpm dev
 pnpm test:parameters   # parameter controls in Chrome; needs pnpm dev
 ```
 
@@ -111,6 +112,11 @@ Hover over a Python name for documentation, or place the cursor on it and
 press **F1** or the book button beside **Code**. While editing a call, the
 current parameter is highlighted. **Escape** dismisses the hint. These lookups
 use Jedi in the Python worker and may be unavailable while a scene renders.
+
+The button with the sliders beside **Code** has the editor's settings, saved in
+the browser: Vim's key bindings, the text size and whether long lines wrap. In
+Vim, `:w` renders the scene. **Ctrl+Enter** still renders, **Ctrl+O** is Vim's
+while the editor has the focus.
 
 While a scene renders, the page shows how many seconds of the animation are done
 and which one it is at. How long a scene will be is only known at its end,

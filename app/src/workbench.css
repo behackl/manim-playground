@@ -27,7 +27,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, .92fr) minmax(0,
 .panel-label { display: flex; align-items: center; gap: 8px; }
 .bar { padding: 9px 13px; flex-wrap: wrap; flex: none; }
 #download { flex: none; }
-#editor { background: var(--editor); flex: 1; min-height: 0; font-size: 13px; overflow: hidden; }
+#editor { background: var(--editor); flex: 1; min-height: 0; font-size: var(--text-size, 13px); overflow: hidden; }
 #editor .cm-editor { height: 100%; background: var(--editor); }
 #editor .cm-gutters { background: var(--editor); color: var(--faint); border-right: 0; }
 /* CodeMirror paints selections behind the lines. Keep line tints translucent
@@ -97,7 +97,7 @@ canvas.live { outline: 2px solid var(--live); outline-offset: 2px; cursor: cross
   button, select, .toggle { min-height: 39px; }
   #stage { flex: none; container-type: normal; padding: 9px; }
   canvas { width: 100%; }
-  #editor { flex: none; min-height: 263px; height: 44vh; font-size: 12.5px; }
+  #editor { flex: none; min-height: 263px; height: 44vh; }
   .transport { gap: 5px; }
   .transport .controls-end { gap: 4px; }
   .transport button { min-width: 27px; padding: 4px; }
